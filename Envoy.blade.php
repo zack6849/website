@@ -3,7 +3,7 @@
 @setup
 $repo = 'https://github.com/zack6849/website-laravel.git';
 $appDir = '/srv/www/portfolio';
-$branch = 'develop';
+$branch = 'master';
 
 date_default_timezone_set('America/New_York');
 $date = date('Y-m-d_H-i-s');
@@ -15,7 +15,7 @@ $serve = $appDir . '/source';
 $env = $appDir . '/.env';
 $storage = $appDir . '/storage';
 $use_fpm = true;
-$fpm_service = 'php8.2-fpm';
+$fpm_service = 'php8.4-fpm';
 @endsetup
 
 @story('deploy')

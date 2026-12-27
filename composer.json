@@ -36,7 +36,7 @@
         "laravel/ui": "^4.2",
         "league/flysystem-aws-s3-v3": "^3.23",
         "livewire/livewire": "^3.4",
-        "predis/predis": "^2.3",
+        "predis/predis": "^3.8.2",
         "sentry/sentry-laravel": "^4.10",
         "symfony/http-client": "^7.2",
         "symfony/mailgun-mailer": "^7.2",
