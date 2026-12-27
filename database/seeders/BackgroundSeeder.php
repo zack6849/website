@@ -55,12 +55,12 @@ class BackgroundSeeder extends Seeder
                 'title' => 'Dino Toolbox Mural',
                 'image' => 'img/bg/dino_toolbox.jpg',
                 'description' => 'A picture of a local mural I took in town, I always thought his hat was very good.',
-                'position' => ['x' => '50.4%', 'y' => '101.1%'],
+                'position' => ['x' => '50.4%', 'y' => '100%'],
                 'overlay' => 0.66,
                 'size' => '186% auto',
                 'variants' => [
                     'base' => [
-                        'position' => ['x' => '50.4%', 'y' => '101.1%'],
+                        'position' => ['x' => '50.4%', 'y' => '100%'],
                         'size' => '186% auto',
                     ],
                     'sm' => [
@@ -68,7 +68,7 @@ class BackgroundSeeder extends Seeder
                         'size' => '96% auto',
                     ],
                     'lg' => [
-                        'position' => ['x' => '-5.8%', 'y' => '16.9%'],
+                        'position' => ['x' => '0%', 'y' => '16.9%'],
                         'size' => '114% auto',
                     ],
                 ],
@@ -88,7 +88,7 @@ class BackgroundSeeder extends Seeder
                     ],
                     'lg' => [
                         'position' => ['x' => '10%'],
-                        'size' => '100%',
+                        'size' => 'cover',
                     ],
                 ],
             ],
@@ -99,19 +99,19 @@ class BackgroundSeeder extends Seeder
                 'description' => 'doesn\'t get much more local than this! RIP civeche!',
                 'position' => ['x' => '94.6%', 'y' => '43.9%'],
                 'overlay' => 0.55,
-                'size' => '100% auto',
+                'size' => 'cover',
                 'variants' => [
                     'base' => [
                         'position' => ['x' => '94.6%', 'y' => '43.9%'],
-                        'size' => '100% auto',
+                        'size' => 'cover',
                     ],
                     'sm' => [
                         'position' => ['x' => '1.8%'],
-                        'size' => '100% auto',
+                        'size' => 'cover',
                     ],
                     'lg' => [
                         'position' => ['x' => '26.6%', 'y' => '56.8%'],
-                        'size' => '62.5% auto',
+                        'size' => 'cover',
                     ],
                 ],
             ],
@@ -120,12 +120,12 @@ class BackgroundSeeder extends Seeder
                 'title' => 'Lake Eola',
                 'image' => 'img/bg/bg_lake_eola.jpg',
                 'description' => 'A cool bird I caught drying out his wings in orlando at lake eola park',
-                'position' => ['x' => '33.1%', 'y' => '-1.4%'],
+                'position' => ['x' => '33.1%', 'y' => '0%'],
                 'overlay' => 0.64,
                 'size' => '242.5% auto',
                 'variants' => [
                     'base' => [
-                        'position' => ['x' => '33.1%', 'y' => '-1.4%'],
+                        'position' => ['x' => '33.1%', 'y' => '0%'],
                         'size' => '242.5% auto',
                     ],
                     'sm' => [
@@ -164,7 +164,7 @@ class BackgroundSeeder extends Seeder
                 'title' => 'St. Petersburg Pier',
                 'image' => 'img/bg/pier_night.jpg',
                 'description' => 'Night shot of the St. Petersburg Pier.',
-                'position' => ['x' => '50%', 'y' => '106.3%'],
+                'position' => ['x' => '50%', 'y' => '100%'],
                 'overlay' => 0.6,
                 'size' => 'cover',
             ],

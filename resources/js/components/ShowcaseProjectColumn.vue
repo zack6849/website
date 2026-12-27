@@ -1,6 +1,6 @@
 <template>
     <div class="space-y-4">
-        <h4 class="text-sm font-semibold uppercase tracking-wide text-gray-500">{{ title }}</h4>
+        <h3 class="text-sm font-semibold uppercase tracking-wide text-gray-500">{{ title }}</h3>
         <project-card
             v-for="(project, index) in featured"
             :key="`${category}-featured-${project.name}-${index}`"

@@ -19,7 +19,7 @@ return [
 
     'site_name' => env('APP_SITE_NAME', env('APP_NAME', 'Laravel')),
 
-    'contact_email' => env('APP_CONTACT_EMAIL', 'zack@zcraig.me'),
+    'contact_email' => env('APP_CONTACT_EMAIL', 'hello@zcraig.me'),
 
     /*
     |--------------------------------------------------------------------------

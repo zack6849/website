@@ -1,18 +1,8 @@
 <template>
     <div class="showcase space-y-12 md:space-y-16">
         <section>
-            <div class="mb-6 rounded-lg border border-gray-200 bg-slate-50 p-4 text-sm text-slate-700">
-                <h4 class="mb-2 text-sm font-semibold text-slate-900">How I Work</h4>
-                <p>
-                    I am usually most useful on backend-heavy projects that cross application boundaries: evolving data models,
-                    designing APIs, coordinating web and mobile changes, modernizing long-lived systems, and making production behavior
-                    easier to understand. I am comfortable owning a product from an early sketch through rollout, or working within a
-                    larger team where compatibility and operational safety matter.
-                </p>
-            </div>
-
-            <div class="mb-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-                <h3><span class="text-2xl">&#128187;</span> Selected Work</h3>
+            <div class="mb-6 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+                <h2 class="text-2xl font-semibold tracking-tight text-gray-900"><span aria-hidden="true">&#128187;</span> Things I've Worked On</h2>
                 <div class="w-full md:w-auto">
                     <div class="grid w-full grid-cols-3 rounded-full border border-gray-200 p-0.5 text-xs md:inline-flex md:w-auto">
                         <button
@@ -21,14 +11,13 @@
                             type="button"
                             @click="activeContext = option.value"
                             class="rounded-full px-3 py-1 text-center"
-                            :class="activeContext === option.value ? 'bg-brand-600 text-white glow' : 'text-gray-500 hover:text-gray-700'"
+                            :class="activeContext === option.value ? 'bg-brand-700 text-white glow' : 'text-gray-500 hover:text-gray-700'"
                         >
                             {{ option.label }}
                         </button>
                     </div>
                 </div>
             </div>
-            <p class="mb-6 text-sm text-gray-500">Selected personal and professional work.</p>
             <div class="grid grid-cols-1 gap-6 lg:items-start" :class="activeContext === 'all' ? 'lg:grid-cols-2' : 'lg:grid-cols-1'">
                 <showcase-project-column
                     v-if="activeContext !== 'personal'"
@@ -52,7 +41,7 @@
 
         <section class="border-t border-gray-100 pt-12 md:pt-16">
             <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-                <h3><span class="text-2xl">&#129520;</span> Technology Focus</h3>
+                <h2 class="text-2xl font-semibold tracking-tight text-gray-900"><span aria-hidden="true">&#129520;</span> Technology Focus</h2>
                 <button
                     v-if="hasSecondaryTechnologies"
                     type="button"
@@ -81,7 +70,7 @@
                     :key="category"
                     class="flex flex-wrap items-start gap-x-4 gap-y-2 py-3"
                 >
-                    <h4 class="w-full shrink-0 pt-1 text-xs font-semibold uppercase tracking-wide text-gray-400 sm:w-44">{{ category }}</h4>
+                    <h3 class="w-full shrink-0 pt-1 text-xs font-semibold uppercase tracking-wide text-gray-500 sm:w-44">{{ category }}</h3>
                     <div class="flex flex-1 flex-wrap items-center gap-2">
                         <span
                             v-for="tech in items"

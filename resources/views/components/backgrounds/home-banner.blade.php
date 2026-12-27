@@ -25,18 +25,18 @@
             <div class="top-banner-copy">
                 <div class="business-card">
                     <h1 class="top-banner-title font-heavy">Zachary Craig</h1>
-                    <h2>Senior Software Engineer - Backend-Focused Full Stack</h2>
-                    <h3>St. Petersburg, Florida</h3>
+                    <p class="mt-2 text-lg font-semibold">Senior Software Engineer - Backend-Focused Full Stack</p>
+                    <p>St. Petersburg, Florida</p>
                     <p>
                         Outside of work, I enjoy tinkering with electronics and photography.
                     </p>
-                    <b>Nice to meet you.</b>
+                    <p>Nice to meet you.</p>
                 </div>
             </div>
         </div>
         <div id="{{ $contactId }}" class="top-banner-contact" aria-labelledby="{{ $contactHeadingId }}">
-            <h2 id="{{ $contactHeadingId }}" tabindex="-1" class="top-banner-contact-heading">
-                <span class="text-2xl">&#128205;</span> Places you can find me
+            <h2 id="{{ $contactHeadingId }}" class="top-banner-contact-heading">
+                <span class="text-2xl" aria-hidden="true">&#128205;</span> Places you can find me
             </h2>
             <div class="top-banner-socials">
                 <a target="_blank"
@@ -55,7 +55,7 @@
                 </a>
                 <a target="_blank"
                    rel="noopener noreferrer"
-                   class="btn-social bg-orange-600 hover:bg-orange-700"
+                   class="btn-social bg-orange-700 hover:bg-orange-800"
                    href="https://stackoverflow.com/users/1932789/zack6849"
                 >
                     <i class="fab fa-stack-overflow" aria-hidden="true"></i> StackOverflow
@@ -64,13 +64,6 @@
                    href="mailto:{{ config('app.contact_email') }}"
                 >
                     <i class="fa fa-envelope" aria-hidden="true"></i> {{ config(('app.contact_email')) }}
-                </a>
-                <a href="{{ route('radio') }}"
-                   title="Amateur radio band"
-                   aria-label="Ham radio contact map"
-                   class="btn-social bg-green-800 hover:bg-green-900"
-                >
-                    <i class="fa-solid fa-tower-cell" aria-hidden="true"></i> 20M
                 </a>
             </div>
         </div>

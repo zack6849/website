@@ -4,19 +4,19 @@ return [
     'categories' => [
         'personal' => [
             [
-                'name' => 'GoBNB',
-                'description' => 'A toy project that imports and displays data from insideairbnb, supports server-side reverse-geocoding via geoapify, and finds listings by city, uses geohashes to bucket listings by city and pre-seeds the cities list on import, React SPA frontend',
-                'tech' => ['Go', 'GORM', 'PostgreSQL', 'PostGIS', 'React'],
-                'status' => 'WIP',
-                'tone' => 'go',
+                'name' => 'Stream Wheel',
+                'description' => 'A free prize wheel for Twitch streamers. Viewers redeem channel points to spin it live on stream through an OBS browser overlay driven by WebSockets. I originally built it for a friend; streamers sign in with Twitch and set up their own prizes, odds, sounds, timed effects, and themes.',
+                'tech' => ['Laravel', 'Livewire', 'Reverb', 'WebSockets', 'Twitch API'],
+                'status' => 'Live',
+                'tone' => 'prize',
                 'icon' => [
                     'fa-solid fa-circle fa-stack-2x',
-                    'fa-solid fa-person-walking-luggage fa-stack-1x fa-flip-horizontal fa-inverse'
+                    'fa-solid fa-gift fa-stack-1x fa-inverse',
                 ],
                 'featured' => true,
                 'links' => [
-                    ['url' => 'https://github.com/zack6849/go-bnb', 'label' => 'View Code', 'icon' => 'fab fa-github']
-                ]
+                    ['url' => 'https://wheel.zcraig.me/', 'label' => 'Visit Stream Wheel', 'icon' => 'fas fa-gift'],
+                ],
             ],
             [
                 'name' => 'Amateur Radio Logbook Map',
@@ -35,16 +35,19 @@ return [
                 ],
             ],
             [
-                'name' => 'Channel Points Prize Wheel',
-                'description' => 'A Laravel and Livewire app I built for a friend that lets viewers redeem channel points for prize-wheel spins. It includes Twitch authentication, configurable prizes and odds, sounds and timed effects, and a live browser overlay driven by WebSockets.',
-                'tech' => ['Laravel', 'Livewire', 'Reverb', 'WebSockets', 'Twitch API'],
-                'tone' => 'prize',
+                'name' => 'GoBNB',
+                'description' => 'A toy project that imports and displays data from insideairbnb, supports server-side reverse-geocoding via geoapify, and finds listings by city, uses geohashes to bucket listings by city and pre-seeds the cities list on import, React SPA frontend',
+                'tech' => ['Go', 'GORM', 'PostgreSQL', 'PostGIS', 'React'],
+                'status' => 'WIP',
+                'tone' => 'go',
                 'icon' => [
                     'fa-solid fa-circle fa-stack-2x',
-                    'fa-solid fa-gift fa-stack-1x fa-inverse',
+                    'fa-solid fa-person-walking-luggage fa-stack-1x fa-flip-horizontal fa-inverse'
                 ],
                 'featured' => true,
-                'links' => [],
+                'links' => [
+                    ['url' => 'https://github.com/zack6849/go-bnb', 'label' => 'View Code', 'icon' => 'fab fa-github']
+                ]
             ],
             [
                 'name' => 'YAPI Development Environment',

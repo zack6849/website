@@ -1,6 +1,5 @@
 import "./icons";
 import "./nav";
-import "./contact-anchor";
 import RelativeUTCTime from "./support/RelativeUTCTime";
 
 window.RelativeUTCTime = RelativeUTCTime;

@@ -3,8 +3,8 @@
         class="group flex flex-col rounded border transition"
         :class="[cardClasses, {hilight: project.glow === true}]"
     >
-        <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-            <h5 class="wrap-break-word flex min-w-0 items-center gap-2 font-medium transition-colors" :class="titleClasses">
+        <div class="flex items-start justify-between gap-2">
+            <h4 class="wrap-break-word flex min-w-0 items-center gap-2 font-medium transition-colors" :class="titleClasses">
                 <span
                     v-if="isStackedProjectIcon"
                     class="fa-stack shrink-0 text-sm"
@@ -24,7 +24,7 @@
                     aria-hidden="true"
                 ></i>
                 <span class="min-w-0">{{ project.name }}</span>
-            </h5>
+            </h4>
             <div class="flex shrink-0 flex-wrap items-center justify-end gap-2">
                 <span v-if="project.status" class="self-start rounded-full px-2 py-0.5 text-xs font-medium" :class="statusBadgeClasses(project.status)">
                     {{ project.status }}
@@ -75,7 +75,7 @@ export default {
         },
         cardClasses() {
             if (this.isArchived) {
-                return 'border-slate-100 bg-slate-50/50 p-4 opacity-70 hover:border-slate-300 hover:bg-white hover:opacity-100 md:p-5';
+                return 'border-slate-100 bg-slate-50/50 p-4 hover:border-slate-300 hover:bg-white md:p-5';
             }
 
             return [
@@ -87,11 +87,11 @@ export default {
             return this.isArchived ? 'text-lg text-slate-500 group-hover:text-slate-800' : 'text-xl text-gray-900';
         },
         descriptionClasses() {
-            return this.isArchived ? 'text-slate-400 group-hover:text-gray-600' : 'text-gray-600';
+            return this.isArchived ? 'text-slate-500 group-hover:text-gray-600' : 'text-gray-600';
         },
         tagClasses() {
             return this.isArchived
-                ? 'border-slate-100 bg-white/70 text-slate-400 group-hover:border-slate-200 group-hover:bg-slate-50 group-hover:text-slate-500'
+                ? 'border-slate-100 bg-white/70 text-slate-500 group-hover:border-slate-200 group-hover:bg-slate-50'
                 : 'border-slate-200 bg-slate-50 text-slate-500';
         },
         visibleTech() {
@@ -149,7 +149,7 @@ export default {
                 Active: 'bg-teal-100 text-teal-700',
                 Private: 'bg-gray-100 text-gray-500',
                 Retired: 'bg-gray-100 text-gray-500',
-                Archived: 'bg-white text-slate-400 ring-1 ring-slate-200 group-hover:text-slate-500',
+                Archived: 'bg-white text-slate-500 ring-1 ring-slate-200',
             };
             return classesByStatus[status] ?? 'bg-gray-100 text-gray-500';
         },
