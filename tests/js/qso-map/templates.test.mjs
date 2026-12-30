@@ -16,6 +16,14 @@ const QSOMapLegend = await loadComponent('qso-map/QSOMapLegend.vue', {iconUrl});
 
 const render = (component, props) => renderToString(createSSRApp(component, props));
 
+test('introduction mentions the last import only when it is known', async () => {
+    const QSOPageIntro = await loadComponent('qso-map/QSOPageIntro.vue', {
+        RelativeUTCTime: {format: value => `Imported ${value}`},
+    });
+    assert.match(await render(QSOPageIntro, {lastImportedAt: '2026-01-01'}), />Imported 2026-01-01</);
+    assert.doesNotMatch(await render(QSOPageIntro, {}), /Imported/);
+});
+
 test('legend renders the supplied bands and mode icons', async () => {
     const html = await render(QSOMapLegend, {
         bands: [{label: '6M', color: '#123456'}],
@@ -28,11 +36,14 @@ test('legend renders the supplied bands and mode icons', async () => {
 });
 
 test('filters list every option', async () => {
-    const props = {modelValue: {...filters.DEFAULT_FILTERS}, bands: ['20M'], modes: ['FT8']};
-    const html = await render(QSOMapFilters, props);
-    for (const label of ['All', '20M', 'FT8', 'Newest', 'Shortest distance']) {
-        assert.ok(html.includes(`>${label}</option>`), label);
-    }
+    const props = {modelValue: {...filters.DEFAULT_FILTERS}, bands: ['10M', '20M', '80M'], modes: ['FT8']};
+    const optionsIn = html => [...html.matchAll(/>([^<]+)<\/option>/g)].map(([, label]) => label);
+    const map = await render(QSOMapFilters, {...props, fields: ['band', 'mode']});
+    assert.deepEqual(optionsIn(map), ['All', '80M', '20M', '10M', 'All', 'FT8']);
+    assert.doesNotMatch(map, /type="search"/);
+    const logbook = await render(QSOMapFilters, {...props, fields: ['search', 'sort']});
+    assert.deepEqual(optionsIn(logbook), ['Newest', 'Oldest', 'Longest distance (DX)', 'Shortest distance']);
+    assert.match(logbook, /type="search"/);
 });
 
 test('a filter control replaces only its own field', () => {
@@ -41,7 +52,7 @@ test('a filter control replaces only its own field', () => {
         modelValue: {...filters.DEFAULT_FILTERS, mode: 'FT8'},
         $emit: (...event) => emitted.push(event),
     };
-    QSOMapFilters.computed.band.set.call(context, '20M');
+    QSOMapFilters.methods.update.call(context, 'band', '20M');
     assert.deepEqual(emitted, [
         ['update:modelValue', {search: '', band: '20M', mode: 'FT8', sort: 'newest'}],
     ]);
@@ -59,15 +70,14 @@ test('table marks the selected row and shows contact details and the result summ
         selectedId: '1', total: 10, limit: 200, sortLabel: 'Oldest',
     };
     const html = await render(QSOContactTable, props);
-    assert.match(html, /<tr id="qso-row-1" class="bg-brand-100 /);
+    assert.match(html, /<tr id="qso-row-1" class="bg-amber-100 /);
     assert.match(html, /<tr id="qso-row-2" class="bg-white /);
     for (const text of ['K1ABC', 'POTA', 'Canada', '~12 mi NE', 'Bearing NE (45°)', 'Showing 2 of 10 contacts', 'Oldest']) {
         assert.ok(html.includes(text), text);
     }
     assert.doesNotMatch(html, /Loading\.\.\.|No contacts found/);
     props.contacts[0].properties.comments = 'Special event';
-    assert.match(await render(QSOContactTable, {...props, showComments: true}), /Comments<[^]*>Special event</);
-    assert.doesNotMatch(await render(QSOContactTable, props), /Comments|Special event/);
+    assert.match(await render(QSOContactTable, props), /Comments<[^]*>Special event</);
 });
 
 test('table distinguishes loading, failed, empty and complete results', async () => {

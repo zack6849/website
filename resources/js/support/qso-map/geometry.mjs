@@ -87,17 +87,6 @@ export function selectedPath(qth, feature) {
     };
 }
 
-export function selectionBounds(start, end) {
-    const startLng = Number(start[0]);
-    const startLat = Number(start[1]);
-    const endLng = unwrapLongitude(startLng, end[0]);
-    const endLat = Number(end[1]);
-    return [
-        [Math.min(startLng, endLng), Math.min(startLat, endLat)],
-        [Math.max(startLng, endLng), Math.max(startLat, endLat)],
-    ];
-}
-
 // Degrees around the globe between two positions; 180 is the far side.
 export function angularDistance(start, end) {
     const radians = value => Number(value) * Math.PI / 180;

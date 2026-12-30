@@ -11,12 +11,14 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 
 /**
- * Headline numbers for the radio page. They cover every contact the public can
- * see on the map, whatever filters are applied there.
+ * Headline numbers for the radio page: summary() for the plain version's cards
+ * and breakdown() for the retro version's counter. They cover every contact the
+ * public can see on the map, whatever filters are applied there.
  */
 class LogbookStatsService
 {
-    public const string ALL = 'All';
+    /** Stands for every band or mode, as in the page's filters. */
+    private const string ALL = 'All';
 
     private const array CONTACT_FIELDS = [
         'to_callsign', 'to_country', 'display_location', 'mode', 'distance', 'qso_date',
@@ -92,12 +94,11 @@ class LogbookStatsService
      */
     private function leadingRecord(Collection $contacts): ?array
     {
-        $groups = LogbookModeGroup::cases();
         $record = $contacts
             ->whereNotNull('distance')
             ->groupBy('mode')
             ->sortByDesc(fn (Collection $inMode): int => $inMode->count())
-            ->sortBy(fn (Collection $inMode, string $mode): int => (int) array_search(LogbookModeGroup::fromMode($mode), $groups, true))
+            ->sortBy(fn (Collection $inMode, string $mode): int => LogbookModeGroup::fromMode($mode)->position())
             ->first()
             ?->first();
 
@@ -135,8 +136,6 @@ class LogbookStatsService
      */
     private function farthestByMode(): array
     {
-        $groups = LogbookModeGroup::cases();
-
         return LogbookEntry::query()
             ->onPublicMap()
             ->whereNotNull('distance')
@@ -145,7 +144,7 @@ class LogbookStatsService
             ->pluck('contacts', 'mode')
             ->sortDesc()
             ->keys()
-            ->sortBy(fn (string $mode): int => (int) array_search(LogbookModeGroup::fromMode($mode), $groups, true))
+            ->sortBy(fn (string $mode): int => LogbookModeGroup::fromMode($mode)->position())
             ->map(fn (string $mode): ?array => $this->contact(
                 LogbookEntry::query()
                     ->onPublicMap()

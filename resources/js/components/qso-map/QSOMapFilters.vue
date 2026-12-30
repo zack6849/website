@@ -1,77 +1,68 @@
 <template>
-    <div class="border border-gray-200 bg-white p-3">
-        <div class="grid gap-3 lg:grid-cols-[minmax(16rem,1fr)_10rem_10rem_14rem] lg:items-end">
-            <label class="block">
-                <span class="block text-sm font-semibold text-gray-700">Search logbook</span>
-                <input
-                    v-model.trim="search"
-                    type="search"
-                    class="form-control mt-1 w-full"
-                    placeholder="Callsign, grid, country, comments"
-                />
-            </label>
-
-            <label class="block">
-                <span class="block text-sm font-semibold text-gray-700">Band</span>
-                <select class="form-control mt-1 w-full" v-model="band">
-                    <option v-for="option in bandOptions" :value="option" :key="option" v-text="option" />
-                </select>
-            </label>
-
-            <label class="block">
-                <span class="block text-sm font-semibold text-gray-700">Mode</span>
-                <select class="form-control mt-1 w-full" v-model="mode">
-                    <option v-for="option in modeOptions" :value="option" :key="option" v-text="option" />
-                </select>
-            </label>
-
-            <label class="block">
-                <span class="block text-sm font-semibold text-gray-700">Sort</span>
-                <select class="form-control mt-1 w-full" v-model="sort">
-                    <option
-                        v-for="option in sortOptions"
-                        :value="option.value"
-                        :key="option.value"
-                        v-text="option.label"
-                    />
-                </select>
-            </label>
-        </div>
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <label
+            v-for="field in shown"
+            :key="field.name"
+            class="flex items-center gap-2"
+            :class="{'min-w-48 flex-1': !field.options}"
+        >
+            <span class="shrink-0 text-sm font-semibold text-gray-700" v-text="field.label" />
+            <input
+                v-if="!field.options"
+                v-model.trim="search"
+                type="search"
+                class="w-full min-w-0 rounded border border-gray-400 bg-white px-2 py-1.5"
+                placeholder="Callsign, grid, country, comments"
+            />
+            <select
+                v-else
+                class="rounded border border-gray-400 bg-white px-2 py-1.5"
+                :value="modelValue[field.name]"
+                @change="update(field.name, $event.target.value)"
+            >
+                <option v-for="option in field.options" :key="option.value" :value="option.value" v-text="option.label" />
+            </select>
+        </label>
     </div>
 </template>
 
 <script>
-import {ALL, SORT_OPTIONS} from '../../support/qso-map/filters.mjs';
+import {ALL, byWavelength, SORT_OPTIONS} from '../../support/qso-map/filters.mjs';
 
-// Lets v-model on a control read and replace one field of the filters object.
-function filterField(name) {
-    return {
-        get() { return this.modelValue[name]; },
-        set(value) { this.$emit('update:modelValue', {...this.modelValue, [name]: value}); },
-    };
+function asOptions(values) {
+    return [ALL, ...values].map(value => ({value, label: value}));
 }
 
+// Controls for some of the filters, so that each can sit beside what it affects.
 export default {
     name: 'QSOMapFilters',
     props: {
         modelValue: {type: Object, required: true},
-        bands: {type: Array, required: true},
-        modes: {type: Array, required: true},
+        // Any of: search, band, mode, sort.
+        fields: {type: Array, required: true},
+        bands: {type: Array, default: () => []},
+        modes: {type: Array, default: () => []},
     },
     emits: ['update:modelValue'],
-    data() {
-        return {sortOptions: SORT_OPTIONS};
-    },
     computed: {
-        search: filterField('search'),
-        band: filterField('band'),
-        mode: filterField('mode'),
-        sort: filterField('sort'),
-        bandOptions() {
-            return [ALL, ...this.bands];
+        // v-model.trim leaves a space being typed alone, unlike binding the trimmed value.
+        search: {
+            get() { return this.modelValue.search; },
+            set(value) { this.update('search', value); },
         },
-        modeOptions() {
-            return [ALL, ...this.modes];
+        shown() {
+            const controls = {
+                search: {label: 'Search logbook'},
+                band: {label: 'Band', options: asOptions(byWavelength(this.bands))},
+                mode: {label: 'Mode', options: asOptions(this.modes)},
+                sort: {label: 'Sort', options: SORT_OPTIONS},
+            };
+            return this.fields.map(name => ({name, ...controls[name]}));
+        },
+    },
+    methods: {
+        update(name, value) {
+            this.$emit('update:modelValue', {...this.modelValue, [name]: value});
         },
     },
 };

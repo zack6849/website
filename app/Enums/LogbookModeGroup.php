@@ -44,6 +44,14 @@ enum LogbookModeGroup: string
         );
     }
 
+    /**
+     * Place in the legend, from 0.
+     */
+    public function position(): int
+    {
+        return (int) array_search($this, self::cases(), true);
+    }
+
     public function icon(): string
     {
         return $this->value;

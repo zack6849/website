@@ -1,16 +1,5 @@
-// A theme is a Mapbox base style, an optional recoloring of it, and the colors
-// of the layers drawn on top (see mapLayers in style.mjs).
-export const OUTDOORS_THEME = {
-    styleUrl: 'mapbox://styles/mapbox/outdoors-v12',
-    recolor: style => style,
-    path: '#0f766e',
-    pathCasing: '#ffffff',
-    highlight: '#0f766e',
-    badgeStroke: '#ffffff',
-    label: '#0f172a',
-    labelHalo: '#ffffff',
-};
-
+// The map's look on each version of the page: a Mapbox base style, a recoloring of
+// it, and the colors of the layers drawn on top (see mapLayers in style.mjs).
 const LAND = '#3b382e';
 const LAND_DETAIL = '#444135';
 const WATER = '#0c1615';
@@ -22,9 +11,9 @@ const WATER_LABEL = '#5fa79c';
 const HALO = '#15140f';
 
 // Charcoal land and unlit-glass water, drawn in the radio display's blue-green.
-export const RADIO_THEME = {
+export const RETRO_THEME = {
     styleUrl: 'mapbox://styles/mapbox/dark-v11',
-    recolor: recolorForRadio,
+    recolor: recolorBaseStyle,
     path: '#7fe9dc',
     pathCasing: '#0b0a08',
     highlight: '#7fe9dc',
@@ -33,7 +22,11 @@ export const RADIO_THEME = {
     labelHalo: HALO,
 };
 
-function radioLayerColors(layer) {
+// The same map for the plain version. Its cream outlines keep the darker band colors
+// (80M, 12M) visible, and match its label color.
+export const CLASSIC_THEME = {...RETRO_THEME, badgeStroke: LABEL};
+
+function layerColors(layer) {
     const isWater = layer.id.startsWith('water');
     switch (layer.type) {
         case 'background':
@@ -52,9 +45,9 @@ function radioLayerColors(layer) {
     }
 }
 
-function recolorForRadio(style) {
+function recolorBaseStyle(style) {
     const layers = style.layers.flatMap(layer => {
-        const recolored = {...layer, paint: {...layer.paint, ...radioLayerColors(layer)}};
+        const recolored = {...layer, paint: {...layer.paint, ...layerColors(layer)}};
         if (layer.id !== 'water') return [recolored];
         const {id, source, 'source-layer': sourceLayer} = layer;
         return [recolored, {

@@ -21,22 +21,8 @@
 </template>
 
 <script>
-import {ALL_SEGMENTS, letterShape} from '../../support/qso-map/segments.mjs';
+import {DIGIT_SHAPES, letterShape, UNLIT_DIGIT, UNLIT_LETTER} from '../../support/qso-radio/tubeShapes.mjs';
 
-const SHAPES = {
-    0: 'M20 4C34 4 36 20 36 35C36 50 34 66 20 66C6 66 4 50 4 35C4 20 6 4 20 4Z',
-    1: 'M20 4V66',
-    2: 'M6 18C6 8 12 4 20 4C29 4 35 10 35 19C35 32 8 48 5 66H36',
-    3: 'M6 5H34L19 28C30 28 36 36 36 46C36 58 29 66 19 66C11 66 6 62 4 54',
-    4: 'M28 66V4L4 48H37',
-    5: 'M33 4H10L7 31C11 27 15 26 20 26C30 26 36 34 36 45C36 58 29 66 19 66C11 66 6 62 4 55',
-    6: 'M28 4C14 16 4 32 4 46C4 58 11 66 20 66C29 66 36 58 36 47C36 36 29 29 20 29C12 29 6 34 4 44',
-    7: 'M4 4H36C26 22 17 42 15 66',
-    8: 'M20 4C28 4 33 10 33 17C33 25 28 31 20 31C12 31 7 25 7 17C7 10 12 4 20 4ZM20 31C30 31 36 38 36 48C36 59 29 66 20 66C11 66 4 59 4 48C4 38 10 31 20 31Z',
-    9: 'M12 66C26 54 36 38 36 24C36 12 29 4 20 4C11 4 4 12 4 23C4 34 11 41 20 41C28 41 34 36 36 26',
-    ',': 'M6 64L3 72',
-    '.': 'M5 65V65.1',
-};
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 const FLICKER_FRAMES = 6;
 const FLICKER_MS = 45;
@@ -69,7 +55,7 @@ export default {
     },
     computed: {
         unlitShapes() {
-            return this.letters ? [ALL_SEGMENTS] : [SHAPES[8], SHAPES[4]];
+            return this.letters ? UNLIT_LETTER : UNLIT_DIGIT;
         },
     },
     watch: {
@@ -91,7 +77,7 @@ export default {
             return this.letters || character === ' ' || /\d/.test(character);
         },
         shapeOf(character) {
-            return this.letters ? letterShape(character) : SHAPES[character];
+            return this.letters ? letterShape(character) : DIGIT_SHAPES[character];
         },
         // Any other character of the same kind, for the flicker.
         scramble() {
@@ -149,15 +135,73 @@ export default {
 </script>
 
 <style>
-.nixie { display: inline-flex; align-items: stretch; padding: 0.12em 0.2em; font-size: 2.75rem; line-height: 1; background: linear-gradient(#3a0a02, #6b1503 45%, #4a0d02); border-radius: 3px; box-shadow: inset 0 0 0.35em #140200, inset 0 2px 5px #000, 0 0 0 2px #0b0a09; }
-.nixie-tube { position: relative; padding: 0.17em 0.13em; border-radius: 0.24em 0.24em 0.08em 0.08em; background: repeating-linear-gradient(60deg, #0002 0 1px, #0000 1px 4px), repeating-linear-gradient(-60deg, #0002 0 1px, #0000 1px 4px), radial-gradient(ellipse at 50% 48%, #ff5a0aa6, #c22c0466 55%, #5a100222 85%); }
-.nixie-tube + .nixie-tube { margin-left: 0.05em; }
+.nixie {
+    display: inline-flex;
+    align-items: stretch;
+    padding: 0.12em 0.2em;
+    font-size: 2.75rem;
+    line-height: 1;
+    background: linear-gradient(#3a0a02, #6b1503 45%, #4a0d02);
+    border-radius: 3px;
+    box-shadow: inset 0 0 0.35em #140200, inset 0 2px 5px #000, 0 0 0 2px #0b0a09;
+}
+
+.nixie-tube {
+    position: relative;
+    padding: 0.17em 0.13em;
+    border-radius: 0.24em 0.24em 0.08em 0.08em;
+    background:
+        repeating-linear-gradient(60deg, #0002 0 1px, #0000 1px 4px),
+        repeating-linear-gradient(-60deg, #0002 0 1px, #0000 1px 4px),
+        radial-gradient(ellipse at 50% 48%, #ff5a0aa6, #c22c0466 55%, #5a100222 85%);
+}
+
+.nixie-tube + .nixie-tube {
+    margin-left: 0.05em;
+}
+
 /* Glass: a bright edge either side and a highlight down the left. */
-.nixie-tube::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(90deg, #ffb27a4d, #fff0 9% 14%, #ffd9b838 18% 22%, #fff0 27% 90%, #ffb27a40); box-shadow: inset 0 0.06em 0.05em #ffc9a033; }
-.nixie-point { padding: 0.17em 0; }
-.nixie svg { display: block; width: 0.57em; height: 1em; overflow: visible; fill: none; stroke-linecap: round; stroke-linejoin: round; }
-.nixie-point svg { width: 0.14em; }
-.nixie-unlit { stroke: #2a0701; stroke-width: 1.2; opacity: 0.45; }
-.nixie-glow { stroke: #ff7a1a; stroke-width: 6; filter: drop-shadow(0 0 4px #ff7a00) drop-shadow(0 0 11px #ff5a00); }
-.nixie-core { stroke: #ffe9a8; stroke-width: 3; }
+.nixie-tube::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: linear-gradient(90deg, #ffb27a4d, #fff0 9% 14%, #ffd9b838 18% 22%, #fff0 27% 90%, #ffb27a40);
+    box-shadow: inset 0 0.06em 0.05em #ffc9a033;
+}
+
+.nixie-point {
+    padding: 0.17em 0;
+}
+
+.nixie svg {
+    display: block;
+    width: 0.57em;
+    height: 1em;
+    overflow: visible;
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.nixie-point svg {
+    width: 0.14em;
+}
+
+.nixie-unlit {
+    stroke: #2a0701;
+    stroke-width: 1.2;
+    opacity: 0.45;
+}
+
+.nixie-glow {
+    stroke: #ff7a1a;
+    stroke-width: 6;
+    filter: drop-shadow(0 0 4px #ff7a00) drop-shadow(0 0 11px #ff5a00);
+}
+
+.nixie-core {
+    stroke: #ffe9a8;
+    stroke-width: 3;
+}
 </style>

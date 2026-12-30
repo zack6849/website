@@ -22,7 +22,7 @@
                     class="radio-dial-band"
                     :class="{'is-tuned': item.band === band, 'is-empty': item.marks.length === 0}"
                     :style="{left: percent((index + 0.5) / bands.length)}"
-                    v-text="item.band.replace(/M$/, '')"
+                    v-text="bandNumber(item.band)"
                 />
             </template>
             <b v-if="pointer !== null" class="radio-dial-pointer" :style="{left: percent(pointer)}" />
@@ -31,7 +31,8 @@
 </template>
 
 <script>
-import {dialRange, dialTicks} from '../../support/qso-map/tuning.mjs';
+import {bandNumber} from '../../support/qso-map/filters.mjs';
+import {dialRange, dialTicks} from '../../support/qso-radio/tuning.mjs';
 
 const MIN_MARK_PX = 5;
 const MAX_MARK_PX = 18;
@@ -83,6 +84,7 @@ export default {
         },
     },
     methods: {
+        bandNumber,
         positionOf(index, khz) {
             const [low, high] = this.ranges[index];
             const margin = this.isSingle ? 0 : BAND_MARGIN;
@@ -117,26 +119,134 @@ export default {
 </script>
 
 <style>
-.radio-dial { height: 48px; padding: 0 26px; color: #1a1206; background: linear-gradient(#fff4, #fff0 35%), radial-gradient(ellipse at 50% 100%, #ffd98a, #ffb547 55%, #d9781c); border-radius: 3px; box-shadow: inset 0 0 12px #7a3500aa, 0 0 14px #ff9a2e33; cursor: pointer; touch-action: pan-y; user-select: none; animation: radio-lamps-warm 1.6s ease-out; }
-.radio-dial-scale { position: relative; height: 100%; }
-.radio-dial-scale > * { position: absolute; transform: translateX(-50%); }
-.radio-dial-mark { bottom: 24px; width: 2px; background: currentColor; }
-.radio-dial-divider { top: 6px; bottom: 6px; width: 1px; background: #1a120666; }
-.radio-dial-band { bottom: 4px; padding: 0 5px; font-size: 13px; font-weight: 700; line-height: 1.2; border-radius: 2px; }
-.radio-dial-band.is-tuned { color: #ffd98a; background: #1a1206; }
-/* Stop above the band names, which the pointer would otherwise cover. */
-.radio-dial-band ~ .radio-dial-pointer { bottom: 22px; }
-.radio-dial-band.is-empty { opacity: 0.6; }
-.radio-dial-tick { bottom: 3px; padding-top: 7px; font-size: 11px; font-weight: 700; line-height: 1.2; }
-.radio-dial-tick::before { content: ""; position: absolute; top: 0; left: calc(50% - 0.5px); width: 1px; height: 6px; background: currentColor; }
-.radio-dial-scale::after { content: ""; position: absolute; inset: auto -14px 23px; height: 1px; background: currentColor; }
-.radio-dial-pointer { top: 0; bottom: 0; width: 2px; background: #c3200c; box-shadow: 0 0 3px #c3200c99; transition: left 0.25s; }
-@media (max-width: 639px) { .radio-dial-band { padding: 0 2px; font-size: 11px; } }
-@media (max-width: 1023px) {
-    .radio-dial { padding: 0 18px; }
-    .radio-dial-tick { font-size: 10px; }
-    .radio-dial-tick:nth-of-type(even) { color: #0000; }
-    .radio-dial-tick:nth-of-type(even)::before { background: #1a1206; }
+.radio-dial {
+    height: 48px;
+    padding: 0 26px;
+    color: #1a1206;
+    background:
+        linear-gradient(#fff4, #fff0 35%),
+        radial-gradient(ellipse at 50% 100%, #ffd98a, #ffb547 55%, #d9781c);
+    border-radius: 3px;
+    box-shadow: inset 0 0 12px #7a3500aa, 0 0 14px #ff9a2e33;
+    cursor: pointer;
+    touch-action: pan-y;
+    user-select: none;
+    animation: radio-lamps-warm 1.6s ease-out;
 }
-@media (prefers-reduced-motion: reduce) { .radio-dial-pointer { transition: none; } .radio-dial { animation: none; } }
+
+.radio-dial-scale {
+    position: relative;
+    height: 100%;
+}
+
+.radio-dial-scale > * {
+    position: absolute;
+    transform: translateX(-50%);
+}
+
+.radio-dial-mark {
+    bottom: 24px;
+    width: 2px;
+    background: currentColor;
+}
+
+.radio-dial-divider {
+    top: 6px;
+    bottom: 6px;
+    width: 1px;
+    background: #1a120666;
+}
+
+.radio-dial-band {
+    bottom: 4px;
+    padding: 0 5px;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.2;
+    border-radius: 2px;
+}
+
+.radio-dial-band.is-tuned {
+    color: #ffd98a;
+    background: #1a1206;
+}
+
+/* Stop above the band names, which the pointer would otherwise cover. */
+.radio-dial-band ~ .radio-dial-pointer {
+    bottom: 22px;
+}
+
+.radio-dial-band.is-empty {
+    opacity: 0.6;
+}
+
+.radio-dial-tick {
+    bottom: 3px;
+    padding-top: 7px;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+.radio-dial-tick::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: calc(50% - 0.5px);
+    width: 1px;
+    height: 6px;
+    background: currentColor;
+}
+
+.radio-dial-scale::after {
+    content: "";
+    position: absolute;
+    inset: auto -14px 23px;
+    height: 1px;
+    background: currentColor;
+}
+
+.radio-dial-pointer {
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: #c3200c;
+    box-shadow: 0 0 3px #c3200c99;
+    transition: left 0.25s;
+}
+
+@media (max-width: 639px) {
+    .radio-dial-band {
+        padding: 0 2px;
+        font-size: 11px;
+    }
+}
+
+@media (max-width: 1023px) {
+    .radio-dial {
+        padding: 0 18px;
+    }
+
+    .radio-dial-tick {
+        font-size: 10px;
+    }
+
+    .radio-dial-tick:nth-of-type(even) {
+        color: #0000;
+    }
+
+    .radio-dial-tick:nth-of-type(even)::before {
+        background: #1a1206;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .radio-dial-pointer {
+        transition: none;
+    }
+
+    .radio-dial {
+        animation: none;
+    }
+}
 </style>

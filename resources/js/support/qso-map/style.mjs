@@ -1,6 +1,5 @@
 import {MAX_BADGE_ZOOM} from './density.mjs';
 import {FALLBACK_MODE_ICON, QTH_ICON} from './icons.mjs';
-import {OUTDOORS_THEME} from './themes.mjs';
 
 // GeoJSON sources whose data the map updates.
 export const SOURCES = {
@@ -23,7 +22,8 @@ export const LAYERS = {
 
 // Layers that respond to clicks and hovering.
 export const INTERACTIVE_LAYERS = [
-    LAYERS.focusedIcon, LAYERS.focusedBadge, LAYERS.contactIcon, LAYERS.contactBadge, LAYERS.contactHighlight, LAYERS.contactRecency,
+    LAYERS.focusedIcon, LAYERS.focusedBadge, LAYERS.contactIcon,
+    LAYERS.contactBadge, LAYERS.contactHighlight, LAYERS.contactRecency,
 ];
 
 const FALLBACK_BAND_COLOR = '#64748b';
@@ -75,7 +75,7 @@ function modeIcon() {
 }
 
 // Listed bottom to top: later layers draw over earlier ones.
-export function mapLayers(theme = OUTDOORS_THEME) {
+export function mapLayers(theme) {
     return [
         {
             id: LAYERS.contactRecency, type: 'circle', source: SOURCES.contacts,

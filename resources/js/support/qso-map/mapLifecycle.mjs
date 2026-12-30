@@ -1,12 +1,11 @@
 import {EMPTY_FEATURE_COLLECTION, qthFeatureCollection} from './geometry.mjs';
 import {createMapIcons} from './icons.mjs';
 import {globeStyle, INTERACTIVE_LAYERS, mapLayers, SOURCES} from './style.mjs';
-import {OUTDOORS_THEME} from './themes.mjs';
 
 // Loads the style, icons, sources and layers, wires pointer events, and tears
 // all of it down again. Knows nothing about which contacts are displayed.
 export function createMapLifecycle({
-    map, qth, modeIcons, theme = OUTDOORS_THEME, onReady, onLoadError, onSelect, onDeselect, onError = console.error,
+    map, qth, modeIcons, theme, onReady, onLoadError, onSelect, onDeselect, onError = console.error,
 }) {
     const icons = createMapIcons({map, modeIcons, onError});
     const listeners = [];

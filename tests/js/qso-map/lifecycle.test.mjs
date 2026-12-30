@@ -133,25 +133,24 @@ function selectionFixture(qth = {lng: -75, lat: 40}) {
     return {clock, map, popups, selection};
 }
 
-test('selection preserves fit/ease/popup timing and cancels stale callbacks on replacement and disposal', () => {
+test('selection preserves fit/popup timing and cancels stale callbacks on replacement and disposal', () => {
     const f = selectionFixture();
-    f.selection.focus(feature(1), {animate: true});
+    f.selection.focus(feature(1));
     assert.equal(f.map.calls[0][0], 'fitBounds');
     assert.equal(f.map.calls[0][2].duration, 850);
     const stale = [...f.clock.callbacks.values()].map(entry => entry.callback);
     f.clock.run(875);
-    assert.equal(f.map.calls.at(-1)[0], 'easeTo');
-    assert.equal(f.map.calls.at(-1)[1].duration, 700);
-    f.clock.run(1525);
     assert.deepEqual(f.popups[0].coordinates, [-74, 42]);
-    f.selection.focus(feature(2, [-70, 41]), {animate: true});
+    f.selection.focus(feature(2, [-70, 41]));
     assert.equal(f.popups[0].removed, true);
     f.selection.focus(feature(3, [-60, 40]));
     stale.forEach(callback => callback());
+    assert.equal(f.popups.length, 1, 'replaced selections never open a popup');
+    f.clock.run(875);
     assert.equal(f.popups.length, 2);
     assert.deepEqual(f.popups.at(-1).coordinates, [-60, 40]);
     assert.ok(f.map.calls.some(call => call[0] === 'stop'));
-    f.selection.focus(feature(4), {animate: true});
+    f.selection.focus(feature(4));
     const afterDisposal = [...f.clock.callbacks.values()].map(entry => entry.callback);
     f.selection.dispose();
     f.map.remove();
@@ -163,17 +162,17 @@ test('selection preserves fit/ease/popup timing and cancels stale callbacks on r
 
 test('framing the path keeps both ends in view', () => {
     const f = selectionFixture();
-    f.selection.focus(feature(1), {animate: true, framePath: true});
+    f.selection.focus(feature(1));
     const [name, [[west, south], [east, north]]] = f.map.calls.at(-1);
     assert.equal(name, 'fitBounds');
     assert.ok(west <= -75 && east >= -74 && south <= 40 && north >= 42);
     f.clock.run(875);
     assert.equal(f.map.calls.at(-1)[0], 'fitBounds', 'no close-up follows');
     assert.deepEqual(f.popups[0].coordinates, [-74, 42]);
-    f.selection.focus(feature(1), {animate: true, framePath: true, coveredTop: 100});
+    f.selection.focus(feature(1), {coveredTop: 100});
     assert.equal(f.map.calls.at(-1)[2]?.padding.top ?? f.map.calls.at(-1)[1].padding.top, 148);
     f.clock.run(875);
-    f.selection.focus(feature(2, [115, -32]), {animate: true, framePath: true});
+    f.selection.focus(feature(2, [115, -32]));
     assert.equal(f.map.calls.at(-1)[0], 'flyTo', 'the far side of the globe cannot be framed with home');
     assert.equal(f.popups[0].removed, true);
     f.clock.run(875);
@@ -183,18 +182,18 @@ test('framing the path keeps both ends in view', () => {
 
 test('same-position, missing-QTH, world-copy and invalid selections preserve fallback behavior and cancellation', () => {
     const f = selectionFixture();
-    f.selection.focus(feature(1, [-75, 40]), {animate: true});
+    f.selection.focus(feature(1, [-75, 40]));
     assert.equal(f.map.calls[0][0], 'flyTo');
     assert.equal(f.map.calls[0][1].duration, 650);
     f.clock.run(675);
     assert.equal(f.popups.length, 1);
-    f.selection.focus(feature(2), {animate: true});
+    f.selection.focus(feature(2));
     f.selection.focus(feature(3, null));
     assert.equal(f.clock.callbacks.size, 0);
     assert.equal(f.popups[0].removed, true);
     f.selection.dispose();
     const missingHome = selectionFixture({lat: 'bad'});
-    missingHome.selection.focus(feature(1, [-179, 30]), {animate: true, fly: true, popupLngLat: {lng: 179}});
+    missingHome.selection.focus(feature(1, [-179, 30]), {popupLngLat: {lng: 179}});
     assert.equal(missingHome.map.calls[0][0], 'flyTo');
     assert.equal(missingHome.map.calls[0][1].zoom, 5);
     assert.deepEqual(missingHome.popups[0].coordinates, [181, 30]);

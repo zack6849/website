@@ -31,7 +31,7 @@
 </template>
 
 <script>
-import {pointOnDial, shortestTurn} from '../../support/qso-map/dial.mjs';
+import {shortestTurn, tickPath} from '../../support/qso-radio/angles.mjs';
 
 const DEGREES_PER_STEP = 12;
 // Spun faster than this, the knob moves by whole frequencies, with wider steps.
@@ -45,8 +45,7 @@ const KEYS = {
 };
 const TICKS = Array.from({length: 60}, (_, index) => {
     const angle = index * 6;
-    const inner = index % 5 === 0 ? 84 : 90;
-    return {angle, path: `M${pointOnDial([100, 100], inner, angle)}L${pointOnDial([100, 100], 97, angle)}`};
+    return {angle, path: tickPath([100, 100], index % 5 === 0 ? 84 : 90, 97, angle)};
 });
 
 // Clockwise tunes up in frequency, one station at a time.
@@ -117,18 +116,91 @@ export default {
 </script>
 
 <style>
-.radio-tuning { display: grid; align-content: center; text-align: center; }
-.radio-vfo { position: relative; width: min(100%, 224px); aspect-ratio: 1; margin: 12px auto 10px; border-radius: 50%; cursor: grab; touch-action: none; box-shadow: 0 10px 18px #000a, 0 0 0 1px #0b0a09, 0 0 0 2px #7d7a6f; }
-.radio-vfo:active { cursor: grabbing; }
+.radio-tuning {
+    display: grid;
+    align-content: center;
+    text-align: center;
+}
+
+.radio-vfo {
+    position: relative;
+    width: min(100%, 224px);
+    aspect-ratio: 1;
+    margin: 12px auto 10px;
+    border-radius: 50%;
+    cursor: grab;
+    touch-action: none;
+    box-shadow: 0 10px 18px #000a, 0 0 0 1px #0b0a09, 0 0 0 2px #7d7a6f;
+}
+
+.radio-vfo:active {
+    cursor: grabbing;
+}
+
 /* The fixed index the scale turns past. */
-.radio-vfo::before { content: ""; position: absolute; top: -13px; left: calc(50% - 1.5px); width: 3px; height: 9px; background: #ff5a3c; }
-.radio-vfo > span, .radio-vfo-skirt { position: absolute; border-radius: 50%; }
-.radio-vfo-skirt { inset: 0; width: 100%; height: 100%; }
-.radio-vfo .radio-knob { inset: 14%; width: auto; box-shadow: 0 5px 9px #000c; }
-.radio-vfo .radio-knob-face { inset: 9%; }
-.radio-vfo-dimple { inset: 22%; }
-.radio-vfo-dimple::after { content: ""; position: absolute; top: 7%; left: 38%; width: 24%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 50% 75%, #f1efe8, #8b887e 65%, #5f5c54); box-shadow: inset 0 3px 4px #0009, 0 1px 0 #fff9; }
-.radio-vfo-dimple, .radio-vfo-skirt { transition: transform 0.12s; }
-@media (max-width: 1023px) { .radio-vfo { width: min(100%, 172px); } }
-@media (prefers-reduced-motion: reduce) { .radio-vfo-dimple, .radio-vfo-skirt { transition: none; } }
+.radio-vfo::before {
+    content: "";
+    position: absolute;
+    top: -13px;
+    left: calc(50% - 1.5px);
+    width: 3px;
+    height: 9px;
+    background: #ff5a3c;
+}
+
+.radio-vfo > span,
+.radio-vfo-skirt {
+    position: absolute;
+    border-radius: 50%;
+}
+
+.radio-vfo-skirt {
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+
+.radio-vfo .radio-knob {
+    inset: 14%;
+    width: auto;
+    box-shadow: 0 5px 9px #000c;
+}
+
+.radio-vfo .radio-knob-face {
+    inset: 9%;
+}
+
+.radio-vfo-dimple {
+    inset: 22%;
+}
+
+.radio-vfo-dimple::after {
+    content: "";
+    position: absolute;
+    top: 7%;
+    left: 38%;
+    width: 24%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: radial-gradient(circle at 50% 75%, #f1efe8, #8b887e 65%, #5f5c54);
+    box-shadow: inset 0 3px 4px #0009, 0 1px 0 #fff9;
+}
+
+.radio-vfo-dimple,
+.radio-vfo-skirt {
+    transition: transform 0.12s;
+}
+
+@media (max-width: 1023px) {
+    .radio-vfo {
+        width: min(100%, 172px);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .radio-vfo-dimple,
+    .radio-vfo-skirt {
+        transition: none;
+    }
+}
 </style>

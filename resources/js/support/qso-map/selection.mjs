@@ -1,12 +1,11 @@
 import {
-    angularDistance, generateArcCoordinates, isCoordinatePair, pathBounds, popupCoordinates, qthCoordinates, selectionBounds,
+    angularDistance, generateArcCoordinates, isCoordinatePair, pathBounds, popupCoordinates, qthCoordinates,
 } from './geometry.mjs';
 import {buildPopupDescription} from './popup.mjs';
 
-const FLY_MIN_ZOOM = 5;
-const CLOSE_UP_MIN_ZOOM = 5.75;
-const OVERVIEW_MAX_ZOOM = 4.75;
-const OVERVIEW_PADDING = 96;
+// Without a home position there is no path either.
+const NO_PATH_MIN_ZOOM = 5;
+const CLOSE_UP_ZOOM = 5.75;
 // The map credits sit along the bottom.
 const PATH_PADDING = {top: 48, right: 48, bottom: 72, left: 48};
 // Beyond this the globe cannot show both ends, so look towards the contact with
@@ -15,12 +14,10 @@ const MAX_FRAMED_DEGREES = 120;
 const LONG_PATH_ZOOM = 2;
 const LONG_PATH_CENTER = 0.75;
 
-// Animated selection: frame the QTH and contact, ease in, then open the popup.
+// Frame the path, then open the popup.
 // Each *_AT_MS is measured from the start of the selection.
-const OVERVIEW_DURATION_MS = 850;
-const CLOSE_UP_AT_MS = 875;
-const CLOSE_UP_DURATION_MS = 700;
-const POPUP_AT_MS = 1525;
+const PATH_FLIGHT_DURATION_MS = 850;
+const PATH_POPUP_AT_MS = 875;
 
 // A contact at the QTH has no path to frame, so go straight to it.
 const HOME_FLIGHT_DURATION_MS = 650;
@@ -63,37 +60,17 @@ export function createSelection({
             .setHTML(buildPopupDescription(feature.properties))
             .addTo(map);
     }
-    function closeUpZoom() {
-        return Math.max(map.getZoom(), CLOSE_UP_MIN_ZOOM);
-    }
-    function showImmediately(feature, coordinates, fly) {
-        if (fly) {
-            map.flyTo({center: coordinates, zoom: Math.max(map.getZoom(), FLY_MIN_ZOOM), essential: true});
-        }
+    function flyWithoutPath(feature, coordinates) {
+        map.flyTo({center: coordinates, zoom: Math.max(map.getZoom(), NO_PATH_MIN_ZOOM), essential: true});
         openPopup(feature, coordinates);
     }
-    function animateToHome(feature, coordinates) {
+    function flyHome(feature, coordinates) {
         animating = true;
         map.flyTo({
-            center: coordinates, zoom: closeUpZoom(),
+            center: coordinates, zoom: Math.max(map.getZoom(), CLOSE_UP_ZOOM),
             duration: HOME_FLIGHT_DURATION_MS, essential: true,
         });
         queue(() => openPopup(feature, coordinates), HOME_POPUP_AT_MS);
-    }
-    function animateFromHome(feature, home, coordinates) {
-        animating = true;
-        map.fitBounds(selectionBounds(home, coordinates), {
-            padding: {
-                top: OVERVIEW_PADDING, right: OVERVIEW_PADDING,
-                bottom: OVERVIEW_PADDING, left: OVERVIEW_PADDING,
-            },
-            maxZoom: OVERVIEW_MAX_ZOOM, duration: OVERVIEW_DURATION_MS, essential: true,
-        });
-        queue(() => map.easeTo({
-            center: coordinates, zoom: closeUpZoom(),
-            duration: CLOSE_UP_DURATION_MS, essential: true,
-        }), CLOSE_UP_AT_MS);
-        queue(() => openPopup(feature, coordinates), POPUP_AT_MS);
     }
     function framePath(feature, home, coordinates, coveredTop) {
         animating = true;
@@ -102,39 +79,34 @@ export function createSelection({
             map.flyTo({
                 center: path[Math.round((path.length - 1) * LONG_PATH_CENTER)], zoom: LONG_PATH_ZOOM,
                 offset: [0, coveredTop / 2],
-                duration: OVERVIEW_DURATION_MS, essential: true,
+                duration: PATH_FLIGHT_DURATION_MS, essential: true,
             });
         } else {
             map.fitBounds(pathBounds(home, coordinates), {
-                padding: {...PATH_PADDING, top: PATH_PADDING.top + coveredTop}, maxZoom: CLOSE_UP_MIN_ZOOM,
-                duration: OVERVIEW_DURATION_MS, essential: true,
+                padding: {...PATH_PADDING, top: PATH_PADDING.top + coveredTop}, maxZoom: CLOSE_UP_ZOOM,
+                duration: PATH_FLIGHT_DURATION_MS, essential: true,
             });
         }
-        queue(() => openPopup(feature, coordinates), CLOSE_UP_AT_MS);
+        queue(() => openPopup(feature, coordinates), PATH_POPUP_AT_MS);
     }
     return {
         clear,
-        // options.animate: fly via an overview of the QTH and contact.
-        // options.fly: when not animating, still move the camera to the contact.
-        // options.framePath: when animating, end with both the QTH and contact in view
-        // instead of close up.
-        // options.coveredTop: with framePath, pixels hidden along the top of the map.
-        // options.popupLngLat: clicked position, to open on the visible world copy.
-        focus(feature, options = {}) {
+        // Moves the camera to show the whole path from the QTH and opens the popup.
+        // coveredTop: pixels hidden along the top of the map.
+        // popupLngLat: clicked position, to open on the visible world copy.
+        focus(feature, {coveredTop = 0, popupLngLat = null} = {}) {
             if (disposed) return;
-            // Even a non-animated/invalid replacement must cancel the previous selection.
+            // Even an invalid replacement must cancel the previous selection.
             clear();
             if (!isCoordinatePair(feature?.geometry?.coordinates)) return;
-            const coordinates = popupCoordinates(feature, options.popupLngLat);
+            const coordinates = popupCoordinates(feature, popupLngLat);
             const home = qthCoordinates(getQth());
-            if (!options.animate || home === null) {
-                showImmediately(feature, coordinates, options.fly);
+            if (home === null) {
+                flyWithoutPath(feature, coordinates);
             } else if (home[0] === Number(coordinates[0]) && home[1] === Number(coordinates[1])) {
-                animateToHome(feature, coordinates);
-            } else if (options.framePath) {
-                framePath(feature, home, coordinates, options.coveredTop ?? 0);
+                flyHome(feature, coordinates);
             } else {
-                animateFromHome(feature, home, coordinates);
+                framePath(feature, home, coordinates, coveredTop);
             }
         },
         dispose() {

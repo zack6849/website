@@ -1,19 +1,7 @@
 <template>
     <div class="space-y-4">
-        <!-- Pulled up towards the page title, which the shared layout spaces for denser pages. -->
-        <div class="-mt-5">
-            <p class="text-lg leading-snug text-gray-900 sm:text-xl">
-                One of my hobbies is <a target="_blank" rel="noopener noreferrer" href="https://en.wikipedia.org/wiki/Amateur_radio" class="text-brand-700 underline hover:text-brand-900">Ham Radio</a>.
-            </p>
-            <p class="mt-1 max-w-prose text-base text-gray-600">
-                This logbook shows stations and parks I have contacted, with a map view for each contact.
-            </p>
-            <p v-if="lastImportSummary" class="mt-2 text-xs text-gray-500" v-text="lastImportSummary" />
-        </div>
-
+        <QSOPageIntro :last-imported-at="resultMeta.last_imported_at" />
         <QSOMapStats :stats="stats" />
-
-        <QSOMapFilters v-model="filters" :bands="bands" :modes="modes" />
 
         <p v-if="mapStatus === 'loading'" role="status" class="text-gray-500">
             Please wait, map loading...
@@ -22,57 +10,62 @@
             The map could not be loaded. You can still browse the contacts below, or reload the page to try again.
         </p>
 
-        <div class="space-y-4">
-            <section id="qso-map-shell" class="min-w-0 border border-gray-200 bg-white">
-                <div class="flex items-center justify-between border-b border-gray-200 px-3 py-2">
-                    <h2 class="text-base font-semibold text-gray-900">Map View</h2>
-                    <span class="text-sm text-gray-500">Newer contacts are larger and brighter</span>
-                </div>
-                <div id="map" ref="mapContainer" />
-                <div class="border-t border-gray-200 px-3 py-2">
-                    <QSOMapLegend :bands="legend.bands" :modes="legend.modes" />
-                </div>
-            </section>
+        <section id="qso-map-shell" class="min-w-0 border border-gray-200 bg-white">
+            <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-gray-200 px-3 py-2">
+                <h2 class="text-base font-semibold text-gray-900">Map View</h2>
+                <QSOMapFilters v-model="filters" :fields="['band', 'mode']" :bands="bands" :modes="modes" />
+            </div>
+            <div id="map" ref="mapContainer" />
+            <div class="border-t border-gray-200 px-3 py-2">
+                <QSOMapLegend :bands="legend.bands" :modes="legend.modes" />
+            </div>
+        </section>
 
-            <QSOContactTable
-                :contacts="contacts.features"
-                :selected-id="selectedContactId"
-                :loading="loadingContacts"
-                :failed="contactsFailed"
-                :total="resultMeta.total"
-                :limit="resultMeta.limit"
-                :sort-label="sortLabel"
-                @select="selectFromTable"
-                @highlight="highlightContact"
-                @clear-highlight="highlightContact(null)"
-                @retry="loadContacts"
-            />
-        </div>
+        <QSOContactTable
+            :contacts="contacts.features"
+            :selected-id="selectedContactId"
+            :loading="loadingContacts"
+            :failed="contactsFailed"
+            :total="resultMeta.total"
+            :limit="resultMeta.limit"
+            :sort-label="sortLabel"
+            @select="selectFromTable"
+            @highlight="highlightContact"
+            @clear-highlight="highlightContact(null)"
+            @retry="loadContacts"
+        >
+            <template #controls>
+                <div class="border-b border-gray-200 px-3 py-2">
+                    <QSOMapFilters v-model="filters" :fields="['search', 'sort']" />
+                </div>
+            </template>
+        </QSOContactTable>
     </div>
 </template>
 
 <script>
 import axios from '../bootstrap';
-import RelativeUTCTime from '../support/RelativeUTCTime';
 import {contactId, contactRowId} from '../support/qso-map/contacts.mjs';
 import {CONTACT_LIMIT, contactsUrl, DEFAULT_FILTERS, sortLabel} from '../support/qso-map/filters.mjs';
 import {EMPTY_FEATURE_COLLECTION} from '../support/qso-map/geometry.mjs';
 import {createMap, createPopup} from '../support/qso-map/maplibre.js';
-import {OUTDOORS_THEME} from '../support/qso-map/themes.mjs';
 import {createQsoMap} from '../support/qso-map/qsoMap.mjs';
 import {createRequests} from '../support/qso-map/requests.mjs';
+import {CLASSIC_THEME} from '../support/qso-map/themes.mjs';
 import QSOContactTable from './qso-map/QSOContactTable.vue';
 import QSOMapFilters from './qso-map/QSOMapFilters.vue';
 import QSOMapLegend from './qso-map/QSOMapLegend.vue';
 import QSOMapStats from './qso-map/QSOMapStats.vue';
+import QSOPageIntro from './qso-map/QSOPageIntro.vue';
 
 const SEARCH_DEBOUNCE_MS = 250;
 
-// Owns the page state (filters, results, selection) and passes it to the map
-// (support/qso-map/qsoMap.mjs) and to the filter, legend and table components.
+// The plain ("classic") version of the radio page. Owns the page state (filters,
+// results, selection) and passes it to the map (support/qso-map/qsoMap.mjs) and to
+// the filter, legend and table components. QSORadioComponent extends this.
 export default {
     name: 'QSOMapComponent',
-    components: {QSOContactTable, QSOMapFilters, QSOMapLegend, QSOMapStats},
+    components: {QSOContactTable, QSOMapFilters, QSOMapLegend, QSOMapStats, QSOPageIntro},
     props: {
         mapboxKey: {type: String, default: ''},
         // Initial view: {lat, lng, zoom}
@@ -105,10 +98,6 @@ export default {
         sortLabel() {
             return sortLabel(this.filters.sort);
         },
-        lastImportSummary() {
-            if (!this.resultMeta.last_imported_at) return '';
-            return RelativeUTCTime.format(this.resultMeta.last_imported_at);
-        },
     },
     watch: {
         filters(current, previous) {
@@ -122,7 +111,7 @@ export default {
     },
     created() {
         // Not in data(): nothing renders from these.
-        this.mapTheme = OUTDOORS_THEME;
+        this.mapTheme = CLASSIC_THEME;
         this.contactToRestore = this.initialContactId;
         this.qsoMap = null;
         this.requests = null;
@@ -219,7 +208,7 @@ export default {
             if (!this.contactToRestore || this.mapStatus === 'loading' || this.contacts.features.length === 0) return;
             const contact = this.contacts.features.find(feature => contactId(feature) === this.contactToRestore);
             this.contactToRestore = null;
-            if (contact) this.selectContact(contact, {fly: true, animate: true});
+            if (contact) this.selectContact(contact);
         },
         drawContacts() {
             this.qsoMap?.setContacts(this.contacts);
@@ -232,13 +221,14 @@ export default {
             if (!ids.has(this.selectedContactId)) this.deselectContact();
         },
         selectFromTable(contact) {
-            this.selectContact(contact, {fly: true, animate: true});
+            this.selectContact(contact);
             this.scrollTo('qso-map-shell', 'start');
         },
         selectFromMap(contact, clickedLngLat) {
-            this.selectContact(contact, {popupLngLat: clickedLngLat, animate: true});
+            this.selectContact(contact, {popupLngLat: clickedLngLat});
             this.scrollTo(contactRowId(contact), 'nearest');
         },
+        // options: see focus() in support/qso-map/selection.mjs
         selectContact(contact, options) {
             this.selectedContactId = contactId(contact);
             this.qsoMap?.select(contact, options);
@@ -265,20 +255,82 @@ export default {
 
 <style>
 /* MapLibre's own close button is tiny and jammed into the corner. */
-.maplibregl-popup .maplibregl-popup-content { padding: 10px 12px; border-radius: 6px; }
-.maplibregl-popup-content > div > :first-child { padding-right: 24px; }
-.maplibregl-popup .maplibregl-popup-close-button { top: 4px; right: 4px; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; font-size: 20px; line-height: 1; color: #4b5563; border-radius: 4px; }
-.maplibregl-popup .maplibregl-popup-close-button:hover { color: #111827; background: #e5e7eb; }
+.maplibregl-popup .maplibregl-popup-content {
+    padding: 10px 12px;
+    font-size: 12px;
+    line-height: 1.4;
+    color: #e6d9b4;
+    background: #0f0e0c;
+    border: 1px solid #5d8f85;
+    border-radius: 6px;
+    box-shadow: 0 4px 14px #000a;
+}
+
+.maplibregl-popup-content > div > :first-child {
+    padding-right: 24px;
+}
+
+.maplibregl-popup .maplibregl-popup-close-button {
+    top: 4px;
+    right: 4px;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    font-size: 20px;
+    line-height: 1;
+    color: #b9b094;
+    border-radius: 4px;
+}
+
+.maplibregl-popup .maplibregl-popup-close-button:hover {
+    color: #fff3d6;
+    background: #35332b;
+}
+
+.maplibregl-popup-content b {
+    color: #7fe9dc;
+}
+
+.maplibregl-popup[class*="anchor-top"] .maplibregl-popup-tip {
+    border-bottom-color: #5d8f85;
+}
+
+.maplibregl-popup[class*="anchor-bottom"] .maplibregl-popup-tip {
+    border-top-color: #5d8f85;
+}
+
+.maplibregl-popup.maplibregl-popup-anchor-left .maplibregl-popup-tip {
+    border-right-color: #5d8f85;
+}
+
+.maplibregl-popup.maplibregl-popup-anchor-right .maplibregl-popup-tip {
+    border-left-color: #5d8f85;
+}
+
+#map .maplibregl-ctrl-attrib {
+    color: #b9b094;
+    background: #15140fd9;
+}
+
+#map .maplibregl-ctrl-attrib a {
+    color: inherit;
+}
+
+#map .maplibregl-ctrl-attrib-button {
+    filter: invert(0.8);
+}
 
 #map {
     height: 68vh;
-    background-color: #030712;
+    /* Stars around the globe. */
+    background-color: #0a0908;
     background-image:
-        radial-gradient(circle at 17px 23px, rgba(255, 255, 255, 0.85) 0.8px, transparent 1.5px),
-        radial-gradient(circle at 67px 83px, rgba(191, 219, 254, 0.65) 1px, transparent 1.7px),
-        radial-gradient(circle at 113px 47px, rgba(255, 255, 255, 0.45) 0.6px, transparent 1.2px),
-        radial-gradient(ellipse at 70% 20%, #172554 0%, transparent 65%);
-    background-size: 173px 191px, 263px 277px, 337px 311px, 100% 100%;
+        radial-gradient(circle at 17px 23px, #e6d9b4aa 0.8px, #0000 1.5px),
+        radial-gradient(circle at 67px 83px, #7fe9dc66 1px, #0000 1.7px),
+        radial-gradient(circle at 113px 47px, #e6d9b466 0.6px, #0000 1.2px);
+    background-size: 173px 191px, 263px 277px, 337px 311px;
 }
 
 @media (max-width: 1279px) {

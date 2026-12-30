@@ -13,21 +13,21 @@ export function contactRowId(feature) {
     return `qso-row-${contactId(feature)}`;
 }
 
-export function formatDate(value) {
-    if (!value) {
-        return '-';
-    }
+// From the API's "2026-04-09 22:33:00".
+function formatTimestamp(value, options) {
+    if (!value) return '-';
     const date = new Date(String(value).replace(' ', 'T'));
-    return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat(undefined, {
+    return Number.isNaN(date.getTime()) ? String(value) : new Intl.DateTimeFormat(undefined, options).format(date);
+}
+
+export function formatDate(value) {
+    return formatTimestamp(value, {
         month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit',
-    }).format(date);
+    });
 }
 
 export function formatDay(value) {
-    const date = new Date(String(value ?? '').replace(' ', 'T'));
-    return Number.isNaN(date.getTime()) ? '-' : new Intl.DateTimeFormat(undefined, {
-        month: 'short', day: 'numeric', year: 'numeric',
-    }).format(date);
+    return formatTimestamp(value, {month: 'short', day: 'numeric', year: 'numeric'});
 }
 
 export function formatRelativeAge(ageDays) {
@@ -55,9 +55,7 @@ export function formatDistance(value, cardinal = null, estimated = false) {
 }
 
 export function hasBearing(properties) {
-    return properties?.bearing_degrees !== null
-        && properties?.bearing_degrees !== undefined
-        && properties?.bearing_cardinal;
+    return Number.isFinite(properties?.bearing_degrees) && Boolean(properties.bearing_cardinal);
 }
 
 export function directionArrowStyle(degrees) {
@@ -66,7 +64,6 @@ export function directionArrowStyle(degrees) {
 }
 
 export function formatBearingTitle(properties) {
-    const bearing = Number(properties?.bearing_degrees);
-    const cardinal = properties?.bearing_cardinal;
-    return Number.isFinite(bearing) && cardinal ? `Bearing ${cardinal} (${Math.round(bearing)}°)` : '';
+    if (!hasBearing(properties)) return '';
+    return `Bearing ${properties.bearing_cardinal} (${Math.round(properties.bearing_degrees)}°)`;
 }

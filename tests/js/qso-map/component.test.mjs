@@ -1,4 +1,3 @@
-import {OUTDOORS_THEME} from '../../../resources/js/support/qso-map/themes.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {reactive} from 'vue';
@@ -7,6 +6,7 @@ import * as filterHelpers from '../../../resources/js/support/qso-map/filters.mj
 import {EMPTY_FEATURE_COLLECTION} from '../../../resources/js/support/qso-map/geometry.mjs';
 import {createQsoMap} from '../../../resources/js/support/qso-map/qsoMap.mjs';
 import {createRequests} from '../../../resources/js/support/qso-map/requests.mjs';
+import {CLASSIC_THEME} from '../../../resources/js/support/qso-map/themes.mjs';
 import {Events, FakeMap, deferred, feature, timers} from './fakes.mjs';
 import {loadComponent} from './sfc.mjs';
 
@@ -25,9 +25,8 @@ const options = await loadComponent('QSOMapComponent.vue', {
     ...contactHelpers, ...filterHelpers, EMPTY_FEATURE_COLLECTION, createQsoMap, createRequests,
     createMap(settings) { if (createMapError) throw createMapError; map = new FakeMap(settings); return map; },
     createPopup: () => new FakePopup(),
-    OUTDOORS_THEME,
-    RelativeUTCTime: {format: value => `Imported ${value}`},
-    QSOContactTable: {}, QSOMapFilters: {}, QSOMapLegend: {}, QSOMapStats: {},
+    CLASSIC_THEME,
+    QSOContactTable: {}, QSOMapFilters: {}, QSOMapLegend: {}, QSOMapStats: {}, QSOPageIntro: {},
 });
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
@@ -129,7 +128,7 @@ test('component coordinates map setup, hover, selection, result updates and tear
     assert.deepEqual(component.modes, ['FT8']);
     assert.equal(component.resultMeta.total, 10);
     assert.equal(component.loadingContacts, false);
-    assert.equal(component.lastImportSummary, 'Imported date');
+    assert.equal(component.resultMeta.last_imported_at, 'date');
     assert.deepEqual(map.getSource('qsos').data.features.map(({properties}) => properties.id), [1, 2]);
 
     const [first, second] = component.contacts.features;
@@ -147,7 +146,6 @@ test('component coordinates map setup, hover, selection, result updates and tear
     assert.deepEqual(filterOf('qso-highlight'), ['1']);
     assert.deepEqual(filterOf('qso-focused-icon'), ['1']);
     f.clock.run(875);
-    f.clock.run(1525);
     assert.equal(map.calls.at(-1)[0], 'popup');
 
     map.rendered = [{...feature(1), layer: {id: 'qsos'}}, {...feature(2), layer: {id: 'qso-badge'}}];
@@ -199,7 +197,7 @@ test('unmount during icon initialization prevents setup and every pending AJAX c
 test('search debounce invalidates old responses; filtering removes stale selection/hover and popup timers', async t => {
     const f = fixture(t);
     await f.map.emit('load');
-    f.component.selectContact(feature(1), {animate: true});
+    f.component.selectContact(feature(1));
     f.component.highlightContact(feature(1));
     f.setFilters({search: 'new'});
     assert.equal(f.requests[0].signal.aborted, true);

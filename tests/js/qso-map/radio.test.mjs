@@ -3,25 +3,26 @@ import assert from 'node:assert/strict';
 import {createSSRApp} from 'vue';
 import {renderToString} from 'vue/server-renderer';
 import * as contacts from '../../../resources/js/support/qso-map/contacts.mjs';
-import * as dial from '../../../resources/js/support/qso-map/dial.mjs';
-import * as tuning from '../../../resources/js/support/qso-map/tuning.mjs';
-import {feature} from './fakes.mjs';
+import * as angles from '../../../resources/js/support/qso-radio/angles.mjs';
+import * as tuning from '../../../resources/js/support/qso-radio/tuning.mjs';
 import * as filters from '../../../resources/js/support/qso-map/filters.mjs';
-import * as segments from '../../../resources/js/support/qso-map/segments.mjs';
+import * as tubeShapes from '../../../resources/js/support/qso-radio/tubeShapes.mjs';
+import {feature} from './fakes.mjs';
 import {loadComponent} from './sfc.mjs';
 
 const render = (component, props) => renderToString(createSSRApp(component, props));
 
-test('dial points run clockwise from the top and turns take the short way round', () => {
-    assert.deepEqual(dial.pointOnDial([10, 10], 5, 0), [10, 5]);
-    assert.deepEqual(dial.pointOnDial([10, 10], 5, 90), [15, 10]);
-    assert.equal(dial.shortestTurn(350, 10), 20);
-    assert.equal(dial.shortestTurn(10, 350), -20);
-    assert.equal(dial.shortestTurn(730, 0), -10);
+test('angles run clockwise from the top and turns take the short way round', () => {
+    assert.deepEqual(angles.pointOnDial([10, 10], 5, 0), [10, 5]);
+    assert.deepEqual(angles.pointOnDial([10, 10], 5, 90), [15, 10]);
+    assert.equal(angles.shortestTurn(350, 10), 20);
+    assert.equal(angles.shortestTurn(10, 350), -20);
+    assert.equal(angles.shortestTurn(730, 0), -10);
+    assert.equal(angles.tickPath([10, 10], 2, 5, 90), 'M12,10L15,10');
 });
 
 test('nixie digits stay readable to assistive technology', async () => {
-    const html = await render(await loadComponent('qso-radio/NixieDisplay.vue', segments), {value: '7,405'});
+    const html = await render(await loadComponent('qso-radio/NixieDisplay.vue', tubeShapes), {value: '7,405'});
     assert.match(html, /sr-only">7,405</);
     assert.equal(html.match(/<svg/g).length, 5);
     assert.equal(html.match(/nixie-tube/g).length, 4);
@@ -30,28 +31,64 @@ test('nixie digits stay readable to assistive technology', async () => {
 test('meter needle bounces visibly even on short moves, stays between its pegs and settles', () => {
     const pegs = [-53, 53];
     for (const [from, to] of [[-24, -28], [-28, -24], [-48, 46], [46, -48], [0, 1]]) {
-        const angles = dial.needleSwing(from, to, pegs);
-        assert.equal(angles[0], from);
-        assert.equal(angles.at(-1), to);
-        assert.ok(angles.every(angle => angle >= pegs[0] && angle <= pegs[1]));
+        const swing = angles.needleSwing(from, to, pegs);
+        assert.equal(swing[0], from);
+        assert.equal(swing.at(-1), to);
+        assert.ok(swing.every(angle => angle >= pegs[0] && angle <= pegs[1]));
         const direction = Math.sign(to - from);
-        assert.ok(Math.max(...angles.map(angle => (angle - to) * direction)) > 4, `${from} to ${to} overshoots`);
-        assert.ok(Math.abs(angles.at(-2) - to) < 1.5, 'nearly at rest by the end');
+        assert.ok(Math.max(...swing.map(angle => (angle - to) * direction)) > 4, `${from} to ${to} overshoots`);
+        assert.ok(Math.abs(swing.at(-2) - to) < 1.5, 'nearly at rest by the end');
     }
 });
 
 test('gauges describe the contact and tolerate a missing one', async () => {
-    const RadioGauges = await loadComponent('qso-radio/RadioGauges.vue', {...contacts, ...dial});
-    const html = await render(RadioGauges, {contact: {distance: 12500, bearing_degrees: 103, bearing_cardinal: 'ESE'}});
-    assert.match(html, /Distance 12,500 mi/);
-    assert.match(html, /Bearing ESE \(103°\)/);
-    assert.match(html, /rotate\(48deg\)/, 'full scale');
-    assert.match(await render(RadioGauges, {contact: {distance: 0}}), /rotate\(-48deg\)/);
-    assert.match(await render(RadioGauges, {}), /Bearing unknown/);
+    const RadioDistanceMeter = await loadComponent('qso-radio/RadioDistanceMeter.vue', {...contacts, ...angles});
+    const farthest = await render(RadioDistanceMeter, {contact: {distance: 12500}});
+    assert.match(farthest, /Distance 12,500 mi/);
+    assert.match(farthest, /rotate\(48deg\)/, 'full scale');
+    assert.match(await render(RadioDistanceMeter, {contact: {distance: 0}}), /rotate\(-48deg\)/);
+    assert.match(await render(RadioDistanceMeter, {}), /Distance -/);
+
+    const RadioCompass = await loadComponent('qso-radio/RadioCompass.vue', {...contacts, ...angles});
+    const southeast = await render(RadioCompass, {contact: {bearing_degrees: 103, bearing_cardinal: 'ESE'}});
+    assert.match(southeast, /Bearing ESE \(103°\)/);
+    assert.match(southeast, /rotate\(103deg\)/);
+    const unknown = await render(RadioCompass, {});
+    assert.match(unknown, /Bearing unknown/);
+    assert.doesNotMatch(unknown, /radio-needle/);
+});
+
+test('readout shows the station, its place on a shared frequency, and which way it can tune', async () => {
+    const NixieDisplay = await loadComponent('qso-radio/NixieDisplay.vue', tubeShapes);
+    const RadioReadout = await loadComponent('qso-radio/RadioReadout.vue', {...tuning, NixieDisplay, RadioDial: {template: '<i />'}});
+    const contact = {to_callsign: 'K1ABC', to_country: 'Canada', band: '20M', mode: 'FT8', qso_date: '2026-04-09 22:33:00', park_reference: 'US-1'};
+    const html = await render(RadioReadout, {contact, khz: 14076, shared: {position: 2, count: 3}, dialBands: [], hasNext: true});
+    for (const text of ['14.076', 'K1ABC', '20M FT8', 'Canada', '2026-04-09 22:33 UTC', '2/3 on 14.076']) {
+        assert.ok(html.includes(`>${text}<`), text);
+    }
+    assert.match(html, /Previous contact" aria-disabled="true"/);
+    assert.match(html, /Next contact" aria-disabled="false"/);
+    assert.match(html, /class="is-lit radio-lamp">Park</);
+    const empty = await render(RadioReadout, {contact: {}, dialBands: []});
+    assert.match(empty, />No signal</);
+    assert.equal(empty.match(/nixie-core/g).length, 1, 'only the decimal point is lit');
+    assert.doesNotMatch(empty, / UTC/);
+});
+
+test('paper logbook changes one filter at a time', async () => {
+    const {methods, computed} = await loadComponent('qso-radio/RadioLogbook.vue', {...filters, QSOContactTable: {}});
+    const emitted = [];
+    const logbook = {...methods, filters: {...filters.DEFAULT_FILTERS, band: '20M'}, $emit: (...event) => emitted.push(event)};
+    logbook.update({sort: 'oldest'});
+    computed.search.set.call(logbook, 'park');
+    assert.deepEqual(emitted, [
+        ['update:filters', {search: '', band: '20M', mode: 'All', sort: 'oldest'}],
+        ['update:filters', {search: 'park', band: '20M', mode: 'All', sort: 'newest'}],
+    ]);
 });
 
 test('rotary switch offers each option and marks the current one', async () => {
-    const RadioRotarySwitch = await loadComponent('qso-radio/RadioRotarySwitch.vue', dial);
+    const RadioRotarySwitch = await loadComponent('qso-radio/RadioRotarySwitch.vue', {...filters, ...angles});
     const html = await render(RadioRotarySwitch, {label: 'Band', modelValue: '20M', options: ['All', '80M', '20M', '10M']});
     assert.deepEqual([...html.matchAll(/aria-label="(\w+)" aria-pressed="(\w+)"/g)].map(match => match.slice(1)), [
         ['All', 'false'], ['80M', 'false'], ['20M', 'true'], ['10M', 'false'],
@@ -99,7 +136,7 @@ test('dial covers the band and stretches for contacts outside it', () => {
 });
 
 test('dial shows frequencies for one band, or every band side by side', async () => {
-    const RadioDial = await loadComponent('qso-radio/RadioDial.vue', tuning);
+    const RadioDial = await loadComponent('qso-radio/RadioDial.vue', {...filters, ...tuning});
     const stations = [station(1, 7.15), station(2, 14.076), station(3, 14.076)];
     ['40M', '20M', '20M'].forEach((band, index) => { stations[index].properties.band = band; });
 
@@ -117,7 +154,7 @@ test('dial shows frequencies for one band, or every band side by side', async ()
 });
 
 test('rotary switch picks the option nearest to a tap', async () => {
-    const {methods} = await loadComponent('qso-radio/RadioRotarySwitch.vue', dial);
+    const {methods} = await loadComponent('qso-radio/RadioRotarySwitch.vue', {...filters, ...angles});
     const picked = [];
     const control = {
         ...methods, options: ['All', 'FT4', 'FT8', 'SSB', 'SSTV'], $emit: (_, option) => picked.push(option),
@@ -130,7 +167,7 @@ test('rotary switch picks the option nearest to a tap', async () => {
 });
 
 test('tuning knob turns up with up, counts every step of a fast drag, and has stops', async () => {
-    const {methods} = await loadComponent('qso-radio/RadioTuningKnob.vue', dial);
+    const {methods} = await loadComponent('qso-radio/RadioTuningKnob.vue', angles);
     const turns = [];
     const knob = {
         ...methods, modelValue: 5, count: 20, rotation: 0, grip: null, $emit: (_, ...turn) => turns.push(turn),
@@ -157,11 +194,12 @@ test('new results keep the chosen contact, or move both the display and globe to
     const selected = [];
     const QSOMapComponent = {methods: {
         showContacts(data) { this.contacts = {features: data}; if (!data.some(({properties}) => String(properties.id) === String(this.selectedContactId))) this.selectedContactId = null; },
-        selectContact(contact, options) { this.selectedContactId = contacts.contactId(contact); selected.push([contact.properties.id, options.framePath]); },
+        selectContact(contact, options) { this.selectedContactId = contacts.contactId(contact); selected.push([contact.properties.id, options.coveredTop]); },
     }};
     const {methods} = await loadComponent('QSORadioComponent.vue', {
         ...contacts, ...tuning, QSOMapComponent, ...filters,
-        NixieDisplay: {}, RadioCounterBox: {}, RadioDial: {}, RadioRotarySwitch: {}, RadioGauges: {}, RadioTuningKnob: {},
+        RETRO_THEME: {}, RadioCompass: {}, RadioCounterBox: {}, RadioDistanceMeter: {}, RadioLogbook: {},
+        RadioReadout: {}, RadioRotarySwitch: {}, RadioTuningKnob: {},
     });
     const page = {...methods, hasTuned: false, hasResults: false, selectedContactId: null, tunedContactId: null, settleTimeout: null};
     const [a, b, c] = [station(1, 14.1), station(2, 14.2), station(3, 14.3)];
@@ -169,7 +207,7 @@ test('new results keep the chosen contact, or move both the display and globe to
     assert.equal(page.tunedContactId, contacts.contactId(a));
     assert.deepEqual(selected, [], 'the opening view is left alone');
     page.showContacts([b, a]);
-    assert.deepEqual(selected.splice(0), [[2, true]], 'later results move the globe even before tuning');
+    assert.deepEqual(selected.splice(0), [[2, 0]], 'later results move the globe even before tuning');
     page.selectContact(b);
     page.showContacts([a, b, c]);
     assert.equal(page.tunedContactId, contacts.contactId(b));
@@ -177,24 +215,24 @@ test('new results keep the chosen contact, or move both the display and globe to
     assert.equal(page.tunedContactId, null);
     page.showContacts([c, a]);
     assert.equal(page.tunedContactId, contacts.contactId(c));
-    assert.deepEqual(selected, [[2, true], [3, true]]);
+    assert.deepEqual(selected, [[2, 0], [3, 0]]);
 });
 
 test('letter tubes spell names, ignoring accents and leaving gaps unlit', async () => {
-    const shapes = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map(segments.letterShape);
+    const shapes = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map(tubeShapes.letterShape);
     assert.equal(new Set(shapes).size, 26);
     assert.ok(shapes.every(Boolean));
-    assert.equal(segments.letterShape('é'), segments.letterShape('E'));
-    assert.equal(segments.letterShape(' '), '');
-    const html = await render(await loadComponent('qso-radio/NixieDisplay.vue', segments), {value: 'United States', letters: true});
+    assert.equal(tubeShapes.letterShape('é'), tubeShapes.letterShape('E'));
+    assert.equal(tubeShapes.letterShape(' '), '');
+    const html = await render(await loadComponent('qso-radio/NixieDisplay.vue', tubeShapes), {value: 'United States', letters: true});
     assert.match(html, /sr-only">United States</);
     assert.equal(html.match(/nixie-tube/g).length, 13);
     assert.equal(html.match(/nixie-core/g).length, 12);
 });
 
 test('counter box has its own band and mode switches', async () => {
-    const NixieDisplay = await loadComponent('qso-radio/NixieDisplay.vue', segments);
-    const RadioKeySwitch = await loadComponent('qso-radio/RadioKeySwitch.vue', {});
+    const NixieDisplay = await loadComponent('qso-radio/NixieDisplay.vue', tubeShapes);
+    const RadioKeySwitch = await loadComponent('qso-radio/RadioKeySwitch.vue', filters);
     const RadioCounterBox = await loadComponent('qso-radio/RadioCounterBox.vue', {...filters, NixieDisplay, RadioKeySwitch});
     const row = (band, mode, total, regions, farthest = null) => ({band, mode, total, regions, farthest});
     const breakdown = [

@@ -15,6 +15,11 @@ export function kilohertz(contact) {
     return frequency > 0 ? Math.round(frequency * 1000) : null;
 }
 
+// As the tubes show it: "14.076", or blanks to leave them unlit when there is none.
+export function formatMegahertz(khz) {
+    return khz === null ? '  .   ' : (khz / 1000).toFixed(3);
+}
+
 // Contacts sharing a frequency run newest first.
 export function tuningOrder(contacts) {
     return contacts

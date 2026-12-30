@@ -1,8 +1,14 @@
-// Point at an angle on a dial, clockwise from straight up.
+// Geometry for the radio's round parts. Angles are in degrees, clockwise from the top.
+
 export function pointOnDial([x, y], radius, degrees) {
     const radians = degrees * Math.PI / 180;
     return [x + radius * Math.sin(radians), y - radius * Math.cos(radians)]
         .map(value => Math.round(value * 10) / 10);
+}
+
+// A line outwards from one radius to another, as an SVG path.
+export function tickPath(center, from, to, degrees) {
+    return `M${pointOnDial(center, from, degrees)}L${pointOnDial(center, to, degrees)}`;
 }
 
 // Signed degrees, from -180 up to 180, to turn from one heading to another.

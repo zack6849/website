@@ -17,7 +17,7 @@
                         <th scope="col" class="px-3 py-2 font-semibold">Mode</th>
                         <th scope="col" class="px-3 py-2 font-semibold">Grid</th>
                         <th scope="col" class="px-3 py-2 font-semibold">Distance</th>
-                        <th v-if="showComments" scope="col" class="px-3 py-2 font-semibold">Comments</th>
+                        <th scope="col" class="px-3 py-2 font-semibold">Comments</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-100 bg-white">
@@ -33,7 +33,7 @@
                     >
                         <td class="whitespace-nowrap px-3 py-3">
                             <div class="text-gray-700" v-text="formatDate(contact.properties.qso_date)" />
-                            <div class="text-xs text-gray-500" v-text="formatRelativeAge(contact.properties.age_days)" />
+                            <div class="text-xs text-gray-600" v-text="formatRelativeAge(contact.properties.age_days)" />
                         </td>
                         <td class="px-3 py-3">
                             <!-- Keyboard access to the row: activating it bubbles to the row's click. -->
@@ -45,7 +45,7 @@
                                 @blur="$emit('clear-highlight')"
                                 v-text="contact.properties.to_callsign"
                             />
-                            <div class="text-xs text-gray-500" v-text="contact.properties.display_location || contact.properties.to_country" />
+                            <div class="text-xs text-gray-600" v-text="contact.properties.display_location || contact.properties.to_country" />
                             <div v-if="contact.properties.category === 'POTA'" class="mt-1 inline-block bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800">
                                 POTA
                             </div>
@@ -65,17 +65,17 @@
                                 />
                             </div>
                         </td>
-                        <td v-if="showComments" class="qso-comments px-3 py-3 text-gray-700" v-text="contact.properties.comments" />
+                        <td class="qso-comments px-3 py-3 text-gray-700" v-text="contact.properties.comments" />
                     </tr>
                     <tr v-if="contacts.length === 0">
-                        <td v-if="loading" :colspan="showComments ? 7 : 6" class="px-3 py-6 text-center text-gray-500">
+                        <td v-if="loading" colspan="7" class="px-3 py-6 text-center text-gray-500">
                             Loading contacts...
                         </td>
-                        <td v-else-if="failed" :colspan="showComments ? 7 : 6" role="alert" class="px-3 py-6 text-center text-red-700">
+                        <td v-else-if="failed" colspan="7" role="alert" class="px-3 py-6 text-center text-red-700">
                             Contacts could not be loaded.
                             <button type="button" class="cursor-pointer underline" @click="$emit('retry')">Try again</button>
                         </td>
-                        <td v-else :colspan="showComments ? 7 : 6" class="px-3 py-6 text-center text-gray-500">
+                        <td v-else colspan="7" class="px-3 py-6 text-center text-gray-500">
                             No contacts found.
                         </td>
                     </tr>
@@ -110,7 +110,6 @@ export default {
         total: {type: Number, required: true},
         limit: {type: Number, required: true},
         sortLabel: {type: String, required: true},
-        showComments: {type: Boolean, default: false},
     },
     emits: ['select', 'highlight', 'clear-highlight', 'retry'],
     computed: {
@@ -136,7 +135,7 @@ export default {
             return contactId(contact) === this.selectedId;
         },
         rowClass(contact) {
-            return this.isSelected(contact) ? 'bg-brand-100' : 'bg-white';
+            return this.isSelected(contact) ? 'bg-amber-100' : 'bg-white';
         },
     },
 };
