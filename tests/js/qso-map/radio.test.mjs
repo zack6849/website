@@ -62,7 +62,7 @@ test('readout shows the station, its place on a shared frequency, and which way 
     const NixieDisplay = await loadComponent('qso-radio/NixieDisplay.vue', tubeShapes);
     const RadioReadout = await loadComponent('qso-radio/RadioReadout.vue', {...tuning, NixieDisplay, RadioDial: {template: '<i />'}});
     const contact = {to_callsign: 'K1ABC', to_country: 'Canada', band: '20M', mode: 'FT8', qso_date: '2026-04-09 22:33:00', park_reference: 'US-1'};
-    const html = await render(RadioReadout, {contact, khz: 14076, shared: {position: 2, count: 3}, dialBands: [], hasNext: true});
+    const html = await render(RadioReadout, {contact, khz: 14076, shared: {position: 2, count: 3}, dialBands: [], index: 0, count: 2});
     for (const text of ['14.076', 'K1ABC', '20M FT8', 'Canada', '2026-04-09 22:33 UTC', '2/3 on 14.076']) {
         assert.ok(html.includes(`>${text}<`), text);
     }
@@ -166,26 +166,12 @@ test('rotary switch picks the option nearest to a tap', async () => {
     assert.deepEqual(picked, ['All', 'FT4', 'FT8', 'SSTV', 'SSTV'], 'and nothing for the middle of the knob');
 });
 
-test('tuning knob turns up with up, counts every step of a fast drag, and has stops', async () => {
-    const {methods} = await loadComponent('qso-radio/RadioTuningKnob.vue', angles);
+test('dial tunes from the keyboard', async () => {
+    const {methods} = await loadComponent('qso-radio/RadioDial.vue', {...filters, ...tuning});
     const turns = [];
-    const knob = {
-        ...methods, modelValue: 5, count: 20, rotation: 0, grip: null, $emit: (_, ...turn) => turns.push(turn),
-        $refs: {knob: {setPointerCapture() {}, getBoundingClientRect: () => ({left: 0, top: 0, width: 200, height: 200})}},
-    };
-    for (const key of ['ArrowUp', 'ArrowDown', 'PageUp', 'Tab']) knob.onKeydown({key, preventDefault() {}});
-    assert.deepEqual(turns.splice(0), [[1, false], [-1, false], [1, true]]);
-    const at = (degrees, timeStamp) => ({
-        timeStamp, clientX: 100 + 90 * Math.cos(degrees * Math.PI / 180), clientY: 100 + 90 * Math.sin(degrees * Math.PI / 180),
-    });
-    knob.onPointerDown(at(0, 0));
-    knob.onPointerMove(at(38, 1000));
-    knob.onPointerMove(at(49, 2000));
-    knob.onPointerMove(at(100, 2020));
-    assert.deepEqual(turns.splice(0), [[3, false], [1, false], [2, true]]);
-    knob.modelValue = 19;
-    knob.turn(1);
-    assert.deepEqual(turns, []);
+    const dial = {...methods, $emit: (_, ...turn) => turns.push(turn)};
+    for (const key of ['ArrowUp', 'ArrowDown', 'PageUp', 'Tab', 'Home']) dial.onKeydown({key, preventDefault() {}});
+    assert.deepEqual(turns, [[1, false], [-1, false], [1, true], [-Infinity, false]]);
 });
 
 test('new results keep the chosen contact, or move both the display and globe to the first', async t => {
@@ -199,7 +185,7 @@ test('new results keep the chosen contact, or move both the display and globe to
     const {methods} = await loadComponent('QSORadioComponent.vue', {
         ...contacts, ...tuning, QSOMapComponent, ...filters,
         RETRO_THEME: {}, RadioCompass: {}, RadioCounterBox: {}, RadioDistanceMeter: {}, RadioLogbook: {},
-        RadioReadout: {}, RadioRotarySwitch: {}, RadioTuningKnob: {},
+        RadioReadout: {}, RadioRotarySwitch: {}, RadioStatic: {},
     });
     const page = {...methods, hasTuned: false, hasResults: false, selectedContactId: null, tunedContactId: null, settleTimeout: null};
     const [a, b, c] = [station(1, 14.1), station(2, 14.2), station(3, 14.3)];

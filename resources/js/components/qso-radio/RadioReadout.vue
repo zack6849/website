@@ -20,11 +20,20 @@
             </div>
         </div>
         <div class="radio-dial-row">
-            <button type="button" aria-label="Previous contact" :aria-disabled="!hasPrevious" @click="$emit('turn', -1)">
+            <button type="button" aria-label="Previous contact" :aria-disabled="index <= 0" @click="$emit('turn', -1)">
                 <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M14 3L4 10L14 17Z" fill="currentColor" /></svg>
             </button>
-            <RadioDial :bands="dialBands" :band="contact.band" :khz="khz" @tune="$emit('tune', $event)" />
-            <button type="button" aria-label="Next contact" :aria-disabled="!hasNext" @click="$emit('turn', 1)">
+            <RadioDial
+                :bands="dialBands"
+                :band="contact.band"
+                :khz="khz"
+                :index="index"
+                :count="count"
+                :value-text="tuningText"
+                @turn="(...turn) => $emit('turn', ...turn)"
+                @tune="$emit('tune', $event)"
+            />
+            <button type="button" aria-label="Next contact" :aria-disabled="index >= count - 1" @click="$emit('turn', 1)">
                 <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 3L16 10L6 17Z" fill="currentColor" /></svg>
             </button>
         </div>
@@ -49,10 +58,12 @@ export default {
         shared: {type: Object, default: null},
         dialBands: {type: Array, required: true},
         busy: {type: Boolean, default: false},
-        hasPrevious: {type: Boolean, default: false},
-        hasNext: {type: Boolean, default: false},
+        // The tuned contact's place in the tuning order, or -1.
+        index: {type: Number, default: -1},
+        count: {type: Number, default: 0},
+        tuningText: {type: String, default: ''},
     },
-    // turn: contacts to move by. tune: the index of the station picked on the dial.
+    // turn: contacts to move by, or with a second argument of true, frequencies. tune: the index of the station picked on the dial.
     emits: ['turn', 'tune'],
     computed: {
         frequency() {

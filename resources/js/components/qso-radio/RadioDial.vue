@@ -1,15 +1,21 @@
 <template>
-    <!-- For pointers only: the tuning knob does the same from the keyboard. -->
     <div
         ref="dial"
         class="radio-dial"
-        aria-hidden="true"
+        role="slider"
+        tabindex="0"
+        aria-label="Tuning"
+        aria-valuemin="1"
+        :aria-valuemax="Math.max(count, 1)"
+        :aria-valuenow="Math.max(index + 1, 1)"
+        :aria-valuetext="valueText"
+        @keydown="onKeydown"
         @pointerdown="onPointerDown"
         @pointermove="onPointerMove"
         @pointerup="dragging = false"
         @pointercancel="dragging = false"
     >
-        <div class="radio-dial-scale">
+        <div class="radio-dial-scale" aria-hidden="true">
             <i v-for="mark in marks" :key="mark.key" class="radio-dial-mark" :style="{left: percent(mark.position), height: heightOf(mark)}" />
             <template v-if="isSingle">
                 <span v-for="tick in ticks" :key="tick.khz" class="radio-dial-tick" :style="{left: percent(tick.position)}" v-text="tick.label" />
@@ -38,6 +44,11 @@ const MIN_MARK_PX = 5;
 const MAX_MARK_PX = 18;
 // Space kept clear at each end of a band when several share the dial.
 const BAND_MARGIN = 0.1;
+// [steps, coarse]: coarse steps are frequencies rather than contacts.
+const KEYS = {
+    ArrowUp: [1, false], ArrowRight: [1, false], ArrowDown: [-1, false], ArrowLeft: [-1, false],
+    PageUp: [1, true], PageDown: [-1, true], End: [Infinity, false], Home: [-Infinity, false],
+};
 
 // One band's frequency scale, or several bands side by side, marked wherever
 // there are contacts. Positions run from 0 to 1 across the dial.
@@ -49,9 +60,13 @@ export default {
         // Where the radio is tuned.
         band: {type: String, default: ''},
         khz: {type: Number, default: null},
+        // The tuned contact's place in the tuning order, or -1.
+        index: {type: Number, default: -1},
+        count: {type: Number, default: 0},
+        valueText: {type: String, default: ''},
     },
-    // The index of the first station on the frequency picked.
-    emits: ['tune'],
+    // turn: (steps, coarse). tune: the index of the first station on the frequency picked.
+    emits: ['turn', 'tune'],
     data() {
         return {dragging: false};
     },
@@ -96,6 +111,12 @@ export default {
         heightOf({count}) {
             const share = Math.log(1 + count) / Math.log(1 + this.busiest);
             return `${Math.round(MIN_MARK_PX + (MAX_MARK_PX - MIN_MARK_PX) * share)}px`;
+        },
+        onKeydown(event) {
+            const turn = KEYS[event.key];
+            if (!turn) return;
+            event.preventDefault();
+            this.$emit('turn', ...turn);
         },
         onPointerDown(event) {
             this.$refs.dial.setPointerCapture(event.pointerId);

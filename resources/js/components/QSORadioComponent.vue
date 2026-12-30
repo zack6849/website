@@ -7,17 +7,13 @@
             <section id="qso-map-shell" class="radio-case radio" aria-label="Radio">
                 <div class="radio-face">
                     <div class="radio-scope">
-                        <div id="map" ref="mapContainer" />
+                        <div class="radio-screen">
+                            <div id="map" ref="mapContainer" />
+                            <RadioStatic :strong="mapStatus !== 'ready'" :signal="tunedContactId" />
+                        </div>
                         <p v-if="mapStatus === 'loading'" role="status">Please wait, map loading...</p>
                         <p v-else-if="mapStatus === 'failed'" role="alert">The map could not be loaded.</p>
                     </div>
-
-                    <RadioTuningKnob
-                        :model-value="tunedIndex"
-                        :count="stations.length"
-                        :value-text="tuningText"
-                        @turn="turn"
-                    />
 
                     <RadioReadout
                         :contact="tuned"
@@ -25,8 +21,9 @@
                         :shared="shared"
                         :dial-bands="dialBands"
                         :busy="loadingContacts"
-                        :has-previous="tunedIndex > 0"
-                        :has-next="tunedIndex < stations.length - 1"
+                        :index="tunedIndex"
+                        :count="stations.length"
+                        :tuning-text="tuningText"
                         @turn="turn"
                         @tune="tuneTo"
                     />
@@ -72,9 +69,9 @@ import RadioDistanceMeter from './qso-radio/RadioDistanceMeter.vue';
 import RadioLogbook from './qso-radio/RadioLogbook.vue';
 import RadioReadout from './qso-radio/RadioReadout.vue';
 import RadioRotarySwitch from './qso-radio/RadioRotarySwitch.vue';
-import RadioTuningKnob from './qso-radio/RadioTuningKnob.vue';
+import RadioStatic from './qso-radio/RadioStatic.vue';
 
-// Turning the knob updates the display at once; the globe follows when it rests.
+// Tuning updates the display at once; the globe follows when it rests.
 const TUNING_SETTLE_MS = 400;
 // Phones pin the popup across the top of the globe; see the styles below.
 const PINNED_POPUP = {media: '(max-width: 639px)', height: 145};
@@ -88,7 +85,7 @@ export default {
     name: 'QSORadioComponent',
     extends: QSOMapComponent,
     components: {
-        RadioCompass, RadioCounterBox, RadioDistanceMeter, RadioLogbook, RadioReadout, RadioRotarySwitch, RadioTuningKnob,
+        RadioCompass, RadioCounterBox, RadioDistanceMeter, RadioLogbook, RadioReadout, RadioRotarySwitch, RadioStatic,
     },
     props: {
         // From LogbookStatsService::breakdown()
@@ -113,7 +110,7 @@ export default {
         tunedKhz() {
             return kilohertz(this.tunedContact);
         },
-        // The knob's order, whatever the logbook's.
+        // The dial's order, whatever the logbook's.
         stations() {
             return tuningOrder(this.contacts.features);
         },
@@ -130,7 +127,7 @@ export default {
         shared() {
             return sharedFrequency(this.stations, this.tunedIndex);
         },
-        // What the knob announces to screen readers.
+        // What the dial announces to screen readers.
         tuningText() {
             return [
                 `${formatMegahertz(this.tunedKhz)} MHz`,
@@ -293,7 +290,7 @@ export default {
 }
 
 .radio-scope {
-    grid-column: span 9;
+    grid-column: 1 / -1;
     display: flex;
     flex-direction: column;
     padding: 12px 12px 8px;
@@ -308,20 +305,38 @@ export default {
     color: #b9b6ab;
 }
 
-.radio #map {
+.radio-screen {
+    position: relative;
+    display: grid;
     flex: 1;
-    height: auto;
-    min-height: 480px;
-    border-radius: 14px;
+    border-radius: 28px / 22px;
     overflow: hidden;
+}
+
+.radio #map {
+    height: auto;
+    min-height: clamp(480px, 32vw, 580px);
+}
+
+/* Makes up for the light the scanlines take. */
+.radio .maplibregl-canvas {
+    filter: brightness(1.25);
+}
+
+/* A picture tube: scanlines, and corners that fall off into the dark. Over the
+   globe and its markers, but under the popup, which has to stay readable. */
+.radio .maplibregl-canvas-container::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background:
+        repeating-linear-gradient(#0000 0 2px, #0005 2px 4px),
+        radial-gradient(ellipse at center, #0000 60%, #0009 100%);
 }
 
 .radio-readout {
     grid-column: 1 / -1;
-}
-
-.radio-tuning {
-    grid-column: span 3;
 }
 
 .radio-meter {
@@ -415,39 +430,17 @@ export default {
     }
 }
 
-@media (max-width: 767px) {
-    .radio-scope {
-        grid-column: span 8;
-    }
-
-    .radio-tuning {
-        grid-column: span 4;
-    }
-}
-
-/* Phones: the knob moves below the display, which keeps the globe wide and the
-   station details, with their arrows, in view beneath it. */
+/* Phones. */
 @media (max-width: 639px) {
     .radio-face {
         padding: 20px 10px;
     }
 
-    .radio-scope,
-    .radio-tuning,
     .radio-switches {
         grid-column: 1 / -1;
     }
 
-    .radio-scope {
-        order: -2;
-    }
-
-    .radio-readout {
-        order: -1;
-    }
-
     .radio #map {
-        flex: none;
         height: 340px;
         min-height: 0;
     }
