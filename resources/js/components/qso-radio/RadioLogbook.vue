@@ -1,6 +1,6 @@
 <template>
-    <!-- Takes the table's props and events too: they fall through to it. -->
-    <QSOContactTable class="radio-log">
+    <!-- Takes the table's other props and events too: they fall through to it. -->
+    <QSOContactTable ref="table" class="radio-log" :contacts="shown" :selected-id="selectedId">
         <template #controls>
             <div class="log-controls">
                 <label>
@@ -22,32 +22,85 @@
                 </div>
             </div>
         </template>
+        <template #footer>
+            <nav class="log-pages" aria-label="Logbook pages">
+                <span role="status" v-text="summary" />
+                <div v-if="pageCount > 1">
+                    <button type="button" :disabled="page === 1" @click="turnTo(1)">First</button>
+                    <button type="button" :disabled="page === 1" @click="turnTo(page - 1)">Previous</button>
+                    <span>Page {{ page }} of {{ pageCount }}</span>
+                    <button type="button" :disabled="page === pageCount" @click="turnTo(page + 1)">Next</button>
+                    <button type="button" :disabled="page === pageCount" @click="turnTo(pageCount)">Last</button>
+                </div>
+            </nav>
+        </template>
     </QSOContactTable>
 </template>
 
 <script>
+import {contactId} from '../../support/qso-map/contacts.mjs';
 import {SORT_OPTIONS} from '../../support/qso-map/filters.mjs';
 import QSOContactTable from '../qso-map/QSOContactTable.vue';
 
-// The contacts table as a paper logbook, with its own search and sort.
+const PAGE_SIZE = 50;
+
+// The contacts table as a paper logbook, with its own search and sort. It is split
+// into pages, and turns to the selected contact's.
 export default {
     name: 'RadioLogbook',
     components: {QSOContactTable},
     props: {
         filters: {type: Object, required: true},
+        // Every matching contact, in order.
+        contacts: {type: Array, required: true},
+        selectedId: {type: String, default: null},
     },
     emits: ['update:filters'],
     data() {
-        return {sortOptions: SORT_OPTIONS};
+        return {sortOptions: SORT_OPTIONS, page: 1};
+    },
+    created() {
+        // Whether the next results come from this logbook's own controls.
+        this.isReordered = false;
     },
     computed: {
+        pageCount() {
+            return Math.max(1, Math.ceil(this.contacts.length / PAGE_SIZE));
+        },
+        shown() {
+            return this.contacts.slice((this.page - 1) * PAGE_SIZE, this.page * PAGE_SIZE);
+        },
+        summary() {
+            const total = this.contacts.length;
+            const first = (this.page - 1) * PAGE_SIZE + 1;
+            if (this.pageCount === 1) return `${total} ${total === 1 ? 'contact' : 'contacts'}`;
+            return `${first}–${first + this.shown.length - 1} of ${total.toLocaleString('en-US')} contacts`;
+        },
         search: {
             get() { return this.filters.search; },
             set(search) { this.update({search}); },
         },
     },
+    watch: {
+        // Searching and sorting start from the top; the radio's switches keep to its contact.
+        contacts() {
+            this.page = 1;
+            if (!this.isReordered) this.turnToSelected();
+            this.isReordered = false;
+        },
+        selectedId() { this.turnToSelected(); },
+    },
     methods: {
+        turnTo(page) {
+            this.page = page;
+            this.$refs.table?.$el.querySelector('.qso-table-scroll')?.scrollTo(0, 0);
+        },
+        turnToSelected() {
+            const index = this.contacts.findIndex(contact => contactId(contact) === this.selectedId);
+            if (index !== -1) this.page = Math.floor(index / PAGE_SIZE) + 1;
+        },
         update(changes) {
+            this.isReordered = true;
             this.$emit('update:filters', {...this.filters, ...changes});
         },
     },
@@ -149,6 +202,41 @@ export default {
 .log-sorts button:focus-visible {
     outline: 2px solid var(--ink);
     outline-offset: 1px;
+}
+
+.log-pages,
+.log-pages > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 18px;
+}
+
+.log-pages {
+    justify-content: space-between;
+    min-height: 48px;
+    padding: 4px 12px;
+    border-top: 1px solid var(--print);
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+}
+
+.log-pages button {
+    min-height: 40px;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+    cursor: pointer;
+}
+
+.log-pages button:disabled {
+    color: #75694a;
+    text-decoration: none;
+    cursor: default;
+}
+
+.log-pages button:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
 }
 
 /* Above the bearing arrows, which would otherwise scroll over it. */

@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Cache;
 class LogbookCache
 {
     private const string ENTRIES_KEY = 'logbook';
+    private const string PUBLIC_CONTACTS_KEY = 'logbook:public_contacts';
     private const string LAST_IMPORTED_AT_KEY = 'logbook:last_imported_at';
 
     /**
@@ -29,6 +30,24 @@ class LogbookCache
     public function forgetEntries(): void
     {
         Cache::forget(self::ENTRIES_KEY);
+    }
+
+    /**
+     * One entry, replaced when the fingerprint of the contacts changes, so that
+     * outdated copies do not pile up or outlive a contact being hidden.
+     */
+    public function rememberPublicContacts(string $fingerprint, callable $resolver): array
+    {
+        $cached = Cache::get(self::PUBLIC_CONTACTS_KEY);
+
+        if (is_array($cached) && $cached['fingerprint'] === $fingerprint) {
+            return $cached['contacts'];
+        }
+
+        $contacts = $resolver();
+        Cache::put(self::PUBLIC_CONTACTS_KEY, compact('fingerprint', 'contacts'), now()->addDay());
+
+        return $contacts;
     }
 
     public function recordImportCompleted(): void

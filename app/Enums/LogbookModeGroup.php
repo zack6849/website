@@ -60,7 +60,8 @@ enum LogbookModeGroup: string
     public function label(): string
     {
         return match ($this) {
-            self::Phone => 'Phone',
+            // Hams say phone, which visitors would take for a telephone.
+            self::Phone => 'Voice',
             self::Digital => 'Digital',
             self::Sstv => 'SSTV',
             self::Other => 'Other',

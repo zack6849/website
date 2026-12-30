@@ -6,6 +6,8 @@ import * as contacts from '../../../resources/js/support/qso-map/contacts.mjs';
 import * as angles from '../../../resources/js/support/qso-radio/angles.mjs';
 import * as tuning from '../../../resources/js/support/qso-radio/tuning.mjs';
 import * as filters from '../../../resources/js/support/qso-map/filters.mjs';
+import {saveWantsStatic, wantsStatic} from '../../../resources/js/support/qso-radio/staticSetting.mjs';
+import * as segments from '../../../resources/js/support/qso-radio/segments.mjs';
 import * as tubeShapes from '../../../resources/js/support/qso-radio/tubeShapes.mjs';
 import {feature} from './fakes.mjs';
 import {loadComponent} from './sfc.mjs';
@@ -60,10 +62,11 @@ test('gauges describe the contact and tolerate a missing one', async () => {
 
 test('readout shows the station, its place on a shared frequency, and which way it can tune', async () => {
     const NixieDisplay = await loadComponent('qso-radio/NixieDisplay.vue', tubeShapes);
-    const RadioReadout = await loadComponent('qso-radio/RadioReadout.vue', {...tuning, NixieDisplay, RadioDial: {template: '<i />'}});
+    const RadioSegmentText = await loadComponent('qso-radio/RadioSegmentText.vue', segments);
+    const RadioReadout = await loadComponent('qso-radio/RadioReadout.vue', {...tuning, ...segments, RadioSegmentText, NixieDisplay, RadioDial: {template: '<i />'}});
     const contact = {to_callsign: 'K1ABC', to_country: 'Canada', band: '20M', mode: 'FT8', qso_date: '2026-04-09 22:33:00', park_reference: 'US-1'};
     const html = await render(RadioReadout, {contact, khz: 14076, shared: {position: 2, count: 3}, dialBands: [], index: 0, count: 2});
-    for (const text of ['14.076', 'K1ABC', '20M FT8', 'Canada', '2026-04-09 22:33 UTC', '2/3 on 14.076']) {
+    for (const text of ['14.076', 'K1ABC', ' 20M FT8', 'Canada', '2026-04-09 22:33 UTC', '    2/3']) {
         assert.ok(html.includes(`>${text}<`), text);
     }
     assert.match(html, /Previous contact" aria-disabled="true"/);
@@ -160,7 +163,7 @@ test('rotary switch picks the option nearest to a tap', async () => {
         ...methods, options: ['All', 'FT4', 'FT8', 'SSB', 'SSTV'], $emit: (_, option) => picked.push(option),
         $refs: {ring: {getBoundingClientRect: () => ({left: 0, top: 0, width: 170, height: 150})}},
     };
-    for (const [clientX, clientY] of [[2, 70], [40, 20], [90, -8], [178, 77], [150, 140], [85, 77]]) {
+    for (const [clientX, clientY] of [[28, 110], [40, 20], [90, -8], [142, 110], [150, 140], [85, 77]]) {
         control.pickNearest({clientX, clientY});
     }
     assert.deepEqual(picked, ['All', 'FT4', 'FT8', 'SSTV', 'SSTV'], 'and nothing for the middle of the knob');
@@ -174,9 +177,7 @@ test('dial tunes from the keyboard', async () => {
     assert.deepEqual(turns, [[1, false], [-1, false], [1, true], [-Infinity, false]]);
 });
 
-test('new results keep the chosen contact, or move both the display and globe to the first', async t => {
-    globalThis.window = {matchMedia: () => ({matches: false})};
-    t.after(() => { delete globalThis.window; });
+test('new results keep the chosen contact, or move both the display and globe to the first', async () => {
     const selected = [];
     const QSOMapComponent = {methods: {
         showContacts(data) { this.contacts = {features: data}; if (!data.some(({properties}) => String(properties.id) === String(this.selectedContactId))) this.selectedContactId = null; },
@@ -193,7 +194,7 @@ test('new results keep the chosen contact, or move both the display and globe to
     assert.equal(page.tunedContactId, contacts.contactId(a));
     assert.deepEqual(selected, [], 'the opening view is left alone');
     page.showContacts([b, a]);
-    assert.deepEqual(selected.splice(0), [[2, 0]], 'later results move the globe even before tuning');
+    assert.deepEqual(selected.splice(0), [[2, 145]], 'later results move the globe even before tuning');
     page.selectContact(b);
     page.showContacts([a, b, c]);
     assert.equal(page.tunedContactId, contacts.contactId(b));
@@ -201,7 +202,7 @@ test('new results keep the chosen contact, or move both the display and globe to
     assert.equal(page.tunedContactId, null);
     page.showContacts([c, a]);
     assert.equal(page.tunedContactId, contacts.contactId(c));
-    assert.deepEqual(selected, [[2, 0], [3, 0]]);
+    assert.deepEqual(selected, [[2, 145], [3, 145]]);
 });
 
 test('letter tubes spell names, ignoring accents and leaving gaps unlit', async () => {
@@ -216,35 +217,53 @@ test('letter tubes spell names, ignoring accents and leaving gaps unlit', async 
     assert.equal(html.match(/nixie-core/g).length, 12);
 });
 
-test('counter box has its own band and mode switches', async () => {
+test('counter box has its own band and mode type switches', async () => {
     const NixieDisplay = await loadComponent('qso-radio/NixieDisplay.vue', tubeShapes);
     const RadioKeySwitch = await loadComponent('qso-radio/RadioKeySwitch.vue', filters);
     const RadioCounterBox = await loadComponent('qso-radio/RadioCounterBox.vue', {...filters, NixieDisplay, RadioKeySwitch});
-    const row = (band, mode, total, regions, farthest = null) => ({band, mode, total, regions, farthest});
+    const row = (band, type, total, regions, farthest = null) => ({
+        band, mode_type: type, total, regions, farthest, states: 50, parks: 421, days: 153, best_day: 242,
+    });
     const breakdown = [
-        row('All', 'All', 2499, 96, {mode: 'SSB', distance: 7405, to_country: 'Namibia'}),
-        row('All', 'FT8', 692, 80, {mode: 'FT8', distance: 11285, to_country: 'Australia'}),
-        row('All', 'SSB', 1551, 50, {mode: 'SSB', distance: 7405, to_country: 'Namibia'}),
-        row('20M', 'All', 2300, 90), row('80M', 'All', 9, 2), row('80M', 'FT8', 9, 2),
+        row('All', 'All', 2499, 96, {distance: 11285, to_country: 'Australia'}),
+        row('All', 'Voice', 1551, 50, {distance: 7405, to_country: 'Namibia'}),
+        row('All', 'Digital', 947, 80, {distance: 11285, to_country: 'Australia'}),
+        row('20M', 'All', 2300, 90), row('80M', 'All', 9, 2), row('80M', 'Digital', 9, 2),
     ];
-    const at = (band, mode) => render({...RadioCounterBox, data: () => ({band, mode})}, {breakdown});
+    const at = (band, type) => render({...RadioCounterBox, data: () => ({...RadioCounterBox.data(), band, type})}, {breakdown});
     const tubes = html => html.match(/class="nixie-(tube|point)/g).join();
     const shows = (html, texts) => texts.forEach(text => assert.ok(html.includes(`>${text}<`), text));
 
     const initial = await render(RadioCounterBox, {breakdown});
-    shows(initial, ['2,499', '96', '7,405', 'Namibia', 'Farthest by SSB (mi)', '11,285', 'Australia', 'Farthest by FT8 (mi)']);
-    assert.deepEqual([...initial.matchAll(/aria-label="(\w+)" aria-pressed/g)].map(match => match[1]), ['All', '80M', '20M', 'All', 'FT8', 'SSB']);
-    shows(await at('All', 'FT8'), ['692', '80', '11,285', 'Australia', 'Farthest by FT8 (mi)']);
-    shows(await at('80M', 'FT8'), ['9', '2']);
-    shows(await at('20M', 'FT8'), ['0']);
+    shows(initial, ['2,499', '96', '11,285', 'Australia', 'Farthest contact (mi)', 'US states', '50', '421', '242', '153']);
+    assert.deepEqual([...initial.matchAll(/aria-label="(\w+)" aria-pressed/g)].map(match => match[1]), ['All', '80M', '20M', 'All', 'Voice', 'Digital']);
+    shows(await at('All', 'Voice'), ['1,551', '50', '7,405', 'Namibia']);
+    shows(await at('80M', 'Digital'), ['9', '2']);
+    shows(await at('20M', 'Digital'), ['0']);
     // Unused tubes go dark, so no selection changes the width of a display.
-    for (const [band, mode] of [['All', 'FT8'], ['80M', 'FT8'], ['20M', 'FT8']]) {
-        assert.equal(tubes(await at(band, mode)), tubes(initial));
+    for (const [band, type] of [['All', 'Voice'], ['80M', 'Digital'], ['20M', 'Digital']]) {
+        assert.equal(tubes(await at(band, type)), tubes(initial));
     }
     const lit = html => html.match(/nixie-core/g).length;
-    assert.equal(lit(await at('80M', 'FT8')), '0,00902'.length, 'counts are zero-filled; missing records stay dark');
-    const leading = html => html.match(/is-leading[^>]*><dt[^>]*>([^<]+)/)[1];
-    assert.equal(leading(initial), 'Farthest by SSB (mi)');
-    assert.equal(leading(await at('All', 'FT8')), 'Farthest by FT8 (mi)');
-    assert.ok(!(await at('All', 'FT8')).includes('Namibia'), 'the other modes go dark');
+    assert.equal(lit(await at('80M', 'Digital')), '0,0090250421242153'.length, 'counts are zero-filled; missing records stay dark');
+});
+
+test('static stays on until turned off, even when storage is blocked', () => {
+    const stored = {};
+    const browser = {localStorage: {getItem: key => stored[key] ?? null, setItem(key, value) { stored[key] = value; }}};
+    assert.equal(wantsStatic(browser), true);
+    saveWantsStatic(false, browser);
+    assert.equal(wantsStatic(browser), false);
+    saveWantsStatic(true, browser);
+    assert.equal(wantsStatic(browser), true);
+    const blocked = {get localStorage() { throw new Error('blocked'); }};
+    saveWantsStatic(false, blocked);
+    assert.equal(wantsStatic(blocked), true);
+});
+
+test('segment display drops what its characters cannot form and keeps unlit segments in line', () => {
+    assert.equal(segments.segmentText('Curaçao, São José'), 'Curacao, Sao Jose');
+    assert.equal(segments.segmentText('岩手'), '');
+    assert.equal(segments.segmentText(null), '');
+    assert.match(segments.unlitSegments('22:44 on 14.3'), /^~~:~{8}\.~{2,}$/);
 });

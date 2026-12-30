@@ -13,9 +13,9 @@
                     <tr>
                         <th scope="col" class="px-3 py-2 font-semibold">Date</th>
                         <th scope="col" class="px-3 py-2 font-semibold">Station</th>
-                        <th scope="col" class="px-3 py-2 font-semibold">Band</th>
-                        <th scope="col" class="px-3 py-2 font-semibold">Mode</th>
-                        <th scope="col" class="px-3 py-2 font-semibold">Grid</th>
+                        <th scope="col" class="px-3 py-2 font-semibold"><button type="button" class="glossary-term" data-term="band">Band</button></th>
+                        <th scope="col" class="px-3 py-2 font-semibold"><button type="button" class="glossary-term" data-term="mode">Mode</button></th>
+                        <th scope="col" class="px-3 py-2 font-semibold"><button type="button" class="glossary-term" data-term="grid">Grid</button></th>
                         <th scope="col" class="px-3 py-2 font-semibold">Distance</th>
                         <th scope="col" class="px-3 py-2 font-semibold">Comments</th>
                     </tr>
@@ -83,12 +83,14 @@
             </table>
         </div>
 
-        <div v-if="hasResults" class="border-t border-gray-200 px-3 py-2 text-right text-sm text-gray-600">
-            <div class="font-semibold text-gray-900" v-text="summary" />
-            <div v-if="isLimited" class="text-xs text-gray-500">
-                First <span v-text="limit" /> by <span v-text="sortLabel" />
+        <slot v-if="hasResults" name="footer">
+            <div class="border-t border-gray-200 px-3 py-2 text-right text-sm text-gray-600">
+                <div class="font-semibold text-gray-900" v-text="summary" />
+                <div v-if="isLimited" class="text-xs text-gray-500">
+                    First <span v-text="limit" /> by <span v-text="sortLabel" />
+                </div>
             </div>
-        </div>
+        </slot>
     </section>
 </template>
 

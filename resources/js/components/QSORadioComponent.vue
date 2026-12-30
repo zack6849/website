@@ -2,66 +2,82 @@
     <div class="isolate space-y-5">
         <QSOPageIntro :last-imported-at="resultMeta.last_imported_at" />
 
-        <div class="radio-desk">
-            <RadioCounterBox :breakdown="breakdown" />
-            <section id="qso-map-shell" class="radio-case radio" aria-label="Radio">
-                <div class="radio-face">
-                    <div class="radio-scope">
-                        <div class="radio-screen">
-                            <div id="map" ref="mapContainer" />
-                            <RadioStatic :strong="mapStatus !== 'ready'" :signal="tunedContactId" />
+        <div class="radio-room">
+            <div class="radio-desk">
+                <RadioCounterBox :breakdown="breakdown" />
+                <section id="qso-map-shell" class="radio-case radio" aria-label="Radio">
+                    <div class="radio-face">
+                        <div class="radio-scope">
+                            <div class="radio-screen">
+                                <div id="map" ref="mapContainer" />
+                                <RadioStatic v-if="hasStatic" :strong="mapStatus !== 'ready'" :signal="tunedContactId" />
+                            </div>
+                            <div class="radio-screen-controls">
+                                <p v-if="mapStatus === 'loading'" role="status">Please wait, map loading...</p>
+                                <p v-else-if="mapStatus === 'failed'" role="alert">The map could not be loaded.</p>
+                                <button
+                                    type="button"
+                                    role="switch"
+                                    class="radio-lamp"
+                                    :class="{'is-lit': hasStatic}"
+                                    :aria-checked="hasStatic"
+                                    @click="toggleStatic"
+                                >
+                                    Static
+                                </button>
+                            </div>
                         </div>
-                        <p v-if="mapStatus === 'loading'" role="status">Please wait, map loading...</p>
-                        <p v-else-if="mapStatus === 'failed'" role="alert">The map could not be loaded.</p>
-                    </div>
 
-                    <RadioReadout
-                        :contact="tuned"
-                        :khz="tunedKhz"
-                        :shared="shared"
-                        :dial-bands="dialBands"
-                        :busy="loadingContacts"
-                        :index="tunedIndex"
-                        :count="stations.length"
-                        :tuning-text="tuningText"
-                        @turn="turn"
-                        @tune="tuneTo"
-                    />
+                        <RadioReadout
+                            :contact="tuned"
+                            :khz="tunedKhz"
+                            :shared="shared"
+                            :dial-bands="dialBands"
+                            :busy="loadingContacts"
+                            :index="tunedIndex"
+                            :count="stations.length"
+                            :tuning-text="tuningText"
+                            @turn="turn"
+                            @tune="tuneTo"
+                        />
 
-                    <RadioDistanceMeter :contact="tuned" />
-                    <RadioCompass :contact="tuned" />
-                    <div class="radio-switches">
-                        <RadioRotarySwitch :model-value="filters.band" label="Band" :options="bandOptions" @update:model-value="setFilter({band: $event})" />
-                        <RadioRotarySwitch :model-value="filters.mode" label="Mode" :options="modeOptions" @update:model-value="setFilter({mode: $event})" />
+                        <RadioDistanceMeter :contact="tuned" />
+                        <RadioCompass :contact="tuned" />
+                        <div class="radio-switches">
+                            <RadioRotarySwitch :model-value="filters.band" label="Band" :options="bandOptions" @update:model-value="setFilter({band: $event})" />
+                            <RadioRotarySwitch :model-value="filters.mode" label="Mode" :options="modeOptions" @update:model-value="setFilter({mode: $event})" />
+                        </div>
                     </div>
-                </div>
-            </section>
+                </section>
+            </div>
+
+            <RadioLogbook
+                v-model:filters="filters"
+                :contacts="contacts.features"
+                :selected-id="tunedContactId"
+                :loading="loadingContacts"
+                :failed="contactsFailed"
+                :total="resultMeta.total"
+                :limit="resultMeta.limit"
+                :sort-label="sortLabel"
+                @select="selectFromTable"
+                @highlight="highlightContact"
+                @clear-highlight="highlightContact(null)"
+                @retry="loadContacts"
+            />
         </div>
-
-        <RadioLogbook
-            v-model:filters="filters"
-            :contacts="contacts.features"
-            :selected-id="tunedContactId"
-            :loading="loadingContacts"
-            :failed="contactsFailed"
-            :total="resultMeta.total"
-            :limit="resultMeta.limit"
-            :sort-label="sortLabel"
-            @select="selectFromTable"
-            @highlight="highlightContact"
-            @clear-highlight="highlightContact(null)"
-            @retry="loadContacts"
-        />
     </div>
 </template>
 
 <script>
 import {contactId} from '../support/qso-map/contacts.mjs';
 import {ALL, byWavelength} from '../support/qso-map/filters.mjs';
+import {LOGBOOK_URL, matchingContacts} from '../support/qso-map/logbook.mjs';
 import {RETRO_THEME} from '../support/qso-map/themes.mjs';
 import {
     dialBands, formatMegahertz, kilohertz, sharedFrequency, tuningOrder, turnTo,
 } from '../support/qso-radio/tuning.mjs';
+import {saveWantsStatic, wantsStatic} from '../support/qso-radio/staticSetting.mjs';
 import QSOMapComponent from './QSOMapComponent.vue';
 import RadioCompass from './qso-radio/RadioCompass.vue';
 import RadioCounterBox from './qso-radio/RadioCounterBox.vue';
@@ -73,11 +89,14 @@ import RadioStatic from './qso-radio/RadioStatic.vue';
 
 // Tuning updates the display at once; the globe follows when it rests.
 const TUNING_SETTLE_MS = 400;
-// Phones pin the popup across the top of the globe; see the styles below.
-const PINNED_POPUP = {media: '(max-width: 639px)', height: 145};
+const SEARCH_SETTLE_MS = 150;
+// The popup is pinned across the top of the globe; see the styles below. This is how
+// far down it reaches at most, in pixels, at any width.
+const POPUP_HEIGHT = 145;
 
 // The retro version of the radio page. It inherits the filters, results, map and
-// selection from QSOMapComponent, and adds the radio's look and tuning.
+// selection from QSOMapComponent, and adds the radio's look and tuning. Unlike the
+// plain version it loads the whole logbook once, and filters it here.
 //
 // The tuned contact is the one on the display. It is usually the selected one (the
 // one on the map), but changes first while tuning, and is also set on opening.
@@ -92,14 +111,14 @@ export default {
         breakdown: {type: Array, required: true},
     },
     data() {
-        return {tunedContactId: this.initialContactId};
+        return {tunedContactId: this.initialContactId, hasStatic: wantsStatic()};
     },
     computed: {
         bandOptions() {
             return [ALL, ...byWavelength(this.bands)];
         },
         modeOptions() {
-            return [ALL, ...this.modes];
+            return [...new Set([ALL, ...this.breakdown.map(row => row.mode_type)])];
         },
         tunedContact() {
             return this.contacts.features.find(contact => contactId(contact) === this.tunedContactId);
@@ -140,6 +159,8 @@ export default {
     created() {
         this.mapTheme = RETRO_THEME;
         this.settleTimeout = null;
+        // Every contact, once loaded.
+        this.logbook = null;
         // Whether the visitor chose the contact, rather than it being first in the list.
         this.hasTuned = this.initialContactId !== null;
         // The first results leave the globe on its opening view.
@@ -149,6 +170,10 @@ export default {
         clearTimeout(this.settleTimeout);
     },
     methods: {
+        toggleStatic() {
+            this.hasStatic = !this.hasStatic;
+            saveWantsStatic(this.hasStatic);
+        },
         setFilter(changes) {
             this.filters = {...this.filters, ...changes};
         },
@@ -163,6 +188,41 @@ export default {
             this.tunedContactId = contactId(contact);
             clearTimeout(this.settleTimeout);
             this.settleTimeout = setTimeout(() => this.selectContact(contact), TUNING_SETTLE_MS);
+        },
+        loadContacts() {
+            if (this.disposed) return;
+            clearTimeout(this.searchTimeout);
+            if (this.logbook !== null) {
+                this.showMatches();
+                return;
+            }
+            // The filters are applied when it arrives, so they can change meanwhile.
+            if (this.loadingContacts) return;
+            this.loadingContacts = true;
+            this.requests.load('contacts', LOGBOOK_URL, {
+                onSuccess: data => {
+                    this.contactsFailed = false;
+                    this.logbook = data;
+                    this.showMatches();
+                },
+                onFailure: () => {
+                    this.contactsFailed = true;
+                    this.showContacts(null);
+                },
+                onSettled: () => { this.loadingContacts = false; },
+            });
+        },
+        queueLoadContacts() {
+            clearTimeout(this.searchTimeout);
+            this.searchTimeout = setTimeout(() => this.loadContacts(), SEARCH_SETTLE_MS);
+        },
+        showMatches() {
+            // Frozen, so that Vue does not make thousands of contacts reactive.
+            const features = Object.freeze(matchingContacts(this.logbook.features, this.filters));
+            this.showContacts({
+                features,
+                meta: {...this.logbook.meta, total: features.length, limit: features.length},
+            });
         },
         showContacts(data) {
             clearTimeout(this.settleTimeout);
@@ -187,7 +247,7 @@ export default {
         showOnMap(contact, options = {}) {
             QSOMapComponent.methods.selectContact.call(this, contact, {
                 ...options,
-                coveredTop: window.matchMedia(PINNED_POPUP.media).matches ? PINNED_POPUP.height : 0,
+                coveredTop: POPUP_HEIGHT,
             });
         },
         // The display shows the details, so the page need not scroll to the logbook.
@@ -199,6 +259,52 @@ export default {
 </script>
 
 <style>
+/* A dim room, from one side of the window to the other: a wall down to just behind
+   the radio's base, then the top of the desk it stands on, where the logbook lies.
+   Textures: dark_wood and painted_plaster_wall from polyhaven.com (CC0). */
+.radio-room {
+    --below: 48px;
+    position: relative;
+    padding: 36px 0 12px;
+}
+
+.radio-room::before,
+.radio-desk::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    z-index: -1;
+    width: 100vw;
+    transform: translateX(-50%);
+}
+
+.radio-room::before {
+    inset-block: 0 calc(-1 * var(--below));
+    background:
+        linear-gradient(#0a060499, #0a060459),
+        url('../../img/radio-room/desk.webp') 50% 0 / 1100px;
+}
+
+.radio-desk {
+    position: relative;
+    margin-bottom: 56px;
+}
+
+.radio-desk::before {
+    inset-block: -36px 26px;
+    background:
+        radial-gradient(ellipse at 50% 60%, #2b211880, #17110dd1 90%),
+        url('../../img/radio-room/wall.webp') 50% 100% / 800px;
+    box-shadow: 0 1px 0 #0a0604, 0 6px 14px #000c;
+}
+
+/* The scrollbar makes the window wider than the page. The window takes over the
+   first of these, which could still be scrolled by script; the body's own cuts it off. */
+html:has(.radio-room),
+body:has(.radio-room) {
+    overflow-x: clip;
+}
+
 /* With room to spare, the scoreboard stands to the right of the radio instead of on top. */
 @media (min-width: 1280px) {
     .radio-desk {
@@ -299,8 +405,28 @@ export default {
     box-shadow: inset 0 3px 10px #000, 0 0 0 1px #24231f;
 }
 
-.radio-scope p {
+.radio-screen-controls {
+    display: flex;
+    align-items: center;
+    min-height: 32px;
     margin: 8px 4px 0;
+}
+
+.radio-screen-controls button {
+    min-height: 32px;
+    margin-left: auto;
+    padding: 0 12px;
+    background: #2c2b27;
+    border-radius: 4px;
+    box-shadow: 0 0 0 1px #55534a;
+    cursor: pointer;
+}
+
+.radio-screen-controls button:hover {
+    background: #3d3b35;
+}
+
+.radio-scope p {
     font-size: 13px;
     color: #b9b6ab;
 }
@@ -335,6 +461,19 @@ export default {
         radial-gradient(ellipse at center, #0000 60%, #0009 100%);
 }
 
+/* On a small screen held close, the same lines are far too strong. */
+@media (max-width: 1023px) {
+    .radio .maplibregl-canvas {
+        filter: brightness(1.1);
+    }
+
+    .radio .maplibregl-canvas-container::after {
+        background:
+            repeating-linear-gradient(#0000 0 2px, #0003 2px 3px),
+            radial-gradient(ellipse at center, #0000 60%, #0009 100%);
+    }
+}
+
 .radio-readout {
     grid-column: 1 / -1;
 }
@@ -364,10 +503,34 @@ export default {
     animation: radio-lamps-warm 1.6s ease-out;
 }
 
-/* The details have to fit inside the globe's window, whatever its size. */
+/* The details are pinned across the top of the globe, out of the way of the path,
+   instead of hanging off the marker. */
+.radio .maplibregl-popup {
+    inset: 14px 14px auto;
+    max-width: none !important;
+    transform: none !important;
+}
+
+.radio .maplibregl-popup-tip {
+    display: none;
+}
+
 .radio .maplibregl-popup .maplibregl-popup-content {
-    max-height: 250px;
+    width: 100%;
+    max-height: 170px;
+    padding: 10px 14px;
     overflow-y: auto;
+}
+
+.radio .maplibregl-popup-content > div {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0 16px;
+    overflow-wrap: anywhere;
+}
+
+.radio .maplibregl-popup-content > div > :is(:first-child, :last-child) {
+    grid-column: 1 / -1;
 }
 
 /* Shared by every knob: fluted black skirt, spun-aluminium face. The light stays put as they turn. */
@@ -400,6 +563,10 @@ export default {
 
 /* Tablets and unfolded phones. */
 @media (max-width: 1023px) {
+    .radio .maplibregl-popup-content > div {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
     .radio {
         padding: 6px;
     }
@@ -445,34 +612,19 @@ export default {
         min-height: 0;
     }
 
-    /* Beside its marker the popup would run off the globe, so pin it across the top. */
     .radio .maplibregl-popup {
         inset: 6px 6px auto;
-        max-width: none !important;
-        transform: none !important;
-    }
-
-    .radio .maplibregl-popup-tip {
-        display: none;
     }
 
     .radio .maplibregl-popup .maplibregl-popup-content {
-        width: 100%;
-        max-height: 170px;
         padding: 8px 10px;
         font-size: 11px;
         line-height: 1.35;
     }
 
     .radio .maplibregl-popup-content > div {
-        display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 0 8px;
-        overflow-wrap: anywhere;
-    }
-
-    .radio .maplibregl-popup-content > div > :is(:first-child, :last-child) {
-        grid-column: 1 / -1;
     }
 
     .radio-meter {

@@ -55,10 +55,11 @@ function recency(...stops) {
 
 // Contacts are dots while crowded and badges with mode icons once they have
 // room: see density.mjs. MapLibre evaluates these at whole zooms and blends
-// between them, so contacts grow smoothly.
+// between them, so contacts grow smoothly. A dot can be a function of the zoom.
 function dotOrBadge(dot, badge) {
+    const dotAt = zoom => (typeof dot === 'function' ? dot(zoom) : dot);
     const stops = Array.from({length: MAX_BADGE_ZOOM + 1}, (_, zoom) => [
-        zoom, ['case', ['<=', ['to-number', ['get', 'badge_zoom'], 0], zoom], badge, dot],
+        zoom, ['case', ['<=', ['to-number', ['get', 'badge_zoom'], 0], zoom], badge, dotAt(zoom)],
     ]);
     return ['interpolate', ['linear'], ['zoom'], ...stops.flat()];
 }
@@ -74,8 +75,20 @@ function modeIcon() {
     return ['coalesce', ['image', ['get', 'mode_icon']], ['image', FALLBACK_MODE_ICON]];
 }
 
+// With the whole logbook on the map, dots start small and faint, so that crowds show
+// as density, and grow on zooming in.
+const DOTS = {
+    radius: recency(0, 5, 1, 7.5), opacity: recency(0, 0.75, 0.5, 1), stroke: 1,
+};
+const DENSE_DOTS = {
+    radius: zoom => recency(0, 1.6 + zoom * 0.5, 1, 2.6 + zoom * 0.7),
+    opacity: zoom => recency(0, Math.min(1, 0.4 + zoom * 0.08), 1, Math.min(1, 0.7 + zoom * 0.05)),
+    stroke: zoom => Math.min(1, zoom * 0.15),
+};
+
 // Listed bottom to top: later layers draw over earlier ones.
 export function mapLayers(theme) {
+    const dots = theme.denseDots ? DENSE_DOTS : DOTS;
     return [
         {
             id: LAYERS.contactRecency, type: 'circle', source: SOURCES.contacts,
@@ -102,10 +115,10 @@ export function mapLayers(theme) {
             id: LAYERS.contactBadge, type: 'circle', source: SOURCES.contacts,
             layout: {'circle-sort-key': NEWEST_ON_TOP},
             paint: {
-                'circle-radius': dotOrBadge(recency(0, 5, 1, 7.5), recency(0, 10, 0.6, 12, 1, 15)),
+                'circle-radius': dotOrBadge(dots.radius, recency(0, 10, 0.6, 12, 1, 15)),
                 'circle-color': bandColor(),
-                'circle-opacity': dotOrBadge(recency(0, 0.75, 0.5, 1), recency(0, 0.55, 0.5, 0.8, 1, 1)),
-                'circle-stroke-color': theme.badgeStroke, 'circle-stroke-width': dotOrBadge(1, 1.5),
+                'circle-opacity': dotOrBadge(dots.opacity, recency(0, 0.55, 0.5, 0.8, 1, 1)),
+                'circle-stroke-color': theme.badgeStroke, 'circle-stroke-width': dotOrBadge(dots.stroke, 1.5),
                 'circle-stroke-opacity': dotOrBadge(0.8, recency(0, 0.55, 0.5, 0.8, 1, 1)),
             },
         },

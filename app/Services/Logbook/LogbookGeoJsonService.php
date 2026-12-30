@@ -9,6 +9,7 @@ use App\Models\LogbookEntry;
 use GeoJson\Feature\Feature;
 use GeoJson\Geometry\Point;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 
 class LogbookGeoJsonService
@@ -21,6 +22,11 @@ class LogbookGeoJsonService
         'oldest',
         'distance_desc',
         'distance_asc',
+    ];
+
+    /** Left out of allContacts(), being unused there or repeated in the geometry. */
+    private const array REDUNDANT_FIELDS = [
+        'to_coordinates', 'to_latitude', 'to_longitude', 'rst_sent', 'created_at', 'updated_at',
     ];
 
     public function __construct(
@@ -62,6 +68,53 @@ class LogbookGeoJsonService
                 'last_imported_at' => $this->logbookCache->lastImportedAt()?->utc()->toIso8601String(),
             ],
         ];
+    }
+
+    /**
+     * Every public contact, newest first, for the retro page to filter by itself.
+     */
+    public function allContacts(): array
+    {
+        $features = $this->logbookCache->rememberPublicContacts(
+            $this->contactsFingerprint(),
+            function (): array {
+                $query = $this->buildQuery('all', 'all', '');
+                $this->applySort($query, self::DEFAULT_SORT);
+
+                return $query->get()->map(fn (LogbookEntry $entry): array => [
+                    'type' => 'Feature',
+                    'geometry' => [
+                        'type' => 'Point',
+                        'coordinates' => [(float) $entry->to_longitude, (float) $entry->to_latitude],
+                    ],
+                    'properties' => Arr::except((new LogbookEntryResource($entry))->resolve(), self::REDUNDANT_FIELDS),
+                ])->all();
+            },
+        );
+
+        return [
+            'type' => 'FeatureCollection',
+            'features' => $features,
+            'meta' => [
+                'total' => count($features),
+                'last_imported_at' => $this->logbookCache->lastImportedAt()?->utc()->toIso8601String(),
+            ],
+        ];
+    }
+
+    /**
+     * Changes whenever a contact is imported, edited, hidden or shown, so that a
+     * hidden contact is never served from the cache. Also daily, for their ages.
+     */
+    private function contactsFingerprint(): string
+    {
+        return implode('|', [
+            now()->toDateString(),
+            LogbookEntry::query()->onPublicMap()->count(),
+            LogbookEntry::query()->onPublicMap()->sum('id'),
+            LogbookEntry::query()->max('updated_at'),
+            $this->logbookCache->lastImportedAt()?->timestamp,
+        ]);
     }
 
     private function buildQuery(string $band, string $mode, string $search): Builder

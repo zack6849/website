@@ -20,6 +20,12 @@ class LogbookStatsService
     /** Stands for every band or mode, as in the page's filters. */
     private const string ALL = 'All';
 
+    private const array US_STATES = [
+        'AL', 'AK', 'AZ', 'AR', 'CA', 'CO', 'CT', 'DE', 'FL', 'GA', 'HI', 'ID', 'IL', 'IN', 'IA', 'KS', 'KY',
+        'LA', 'ME', 'MD', 'MA', 'MI', 'MN', 'MS', 'MO', 'MT', 'NE', 'NV', 'NH', 'NJ', 'NM', 'NY', 'NC', 'ND',
+        'OH', 'OK', 'OR', 'PA', 'RI', 'SC', 'SD', 'TN', 'TX', 'UT', 'VT', 'VA', 'WA', 'WV', 'WI', 'WY',
+    ];
+
     private const array CONTACT_FIELDS = [
         'to_callsign', 'to_country', 'display_location', 'mode', 'distance', 'qso_date',
         'bearing_degrees', 'bearing_cardinal',
@@ -50,14 +56,19 @@ class LogbookStatsService
     }
 
     /**
-     * The same totals for every band and mode worked, and for "All" of either.
+     * The same totals for every band and type of mode worked, and for "All" of either.
+     * Types are in legend order: visitors know voice from digital, not FT8 from FT4.
      *
      * @return list<array{
      *     band: string,
-     *     mode: string,
+     *     mode_type: string,
      *     total: int,
      *     regions: int,
-     *     farthest: array{mode: string, distance: int, to_country: string|null}|null,
+     *     states: int,
+     *     parks: int,
+     *     days: int,
+     *     best_day: int,
+     *     farthest: array{distance: int, to_country: string|null}|null,
      * }>
      */
     public function breakdown(): array
@@ -68,17 +79,29 @@ class LogbookStatsService
             ->orderByDesc('logbook_entries.distance')
             ->orderByDesc('logbook_entries.id')
             ->toBase()
-            ->get(['logbook_entries.band', 'logbook_entries.mode', 'logbook_entries.distance', 'callsigns.country']);
+            ->get([
+                'logbook_entries.band', 'logbook_entries.mode', 'logbook_entries.distance',
+                'logbook_entries.to_state', 'logbook_entries.park_id', 'logbook_entries.created_at',
+                'callsigns.country',
+            ]);
 
         $totals = [];
         foreach ($contacts->groupBy('band')->prepend($contacts, self::ALL) as $band => $onBand) {
-            foreach ($onBand->groupBy('mode')->prepend($onBand, self::ALL) as $mode => $inMode) {
+            $byType = $onBand
+                ->groupBy(fn (object $contact): string => LogbookModeGroup::fromMode($contact->mode)->label())
+                ->sortBy(fn (Collection $ofType): int => LogbookModeGroup::fromMode($ofType->first()->mode)->position());
+            foreach ($byType->prepend($onBand, self::ALL) as $type => $ofType) {
+                $contactsByDay = $ofType->countBy(fn (object $contact): string => substr((string) $contact->created_at, 0, 10));
                 $totals[] = [
                     'band' => (string) $band,
-                    'mode' => (string) $mode,
-                    'total' => $inMode->count(),
-                    'regions' => $inMode->pluck('country')->filter()->unique()->count(),
-                    'farthest' => $this->leadingRecord($inMode),
+                    'mode_type' => (string) $type,
+                    'total' => $ofType->count(),
+                    'regions' => $ofType->pluck('country')->filter()->unique()->count(),
+                    'states' => $ofType->map($this->usState(...))->filter()->unique()->count(),
+                    'parks' => $ofType->pluck('park_id')->filter()->unique()->count(),
+                    'days' => $contactsByDay->count(),
+                    'best_day' => (int) $contactsByDay->max(),
+                    'farthest' => $this->farthest($ofType),
                 ];
             }
         }
@@ -87,27 +110,34 @@ class LogbookStatsService
     }
 
     /**
-     * The farthest contact in the mode that farthestByMode() would list first.
-     *
-     * @param  Collection<int, object>  $contacts  farthest first
-     * @return array{mode: string, distance: int, to_country: string|null}|null
+     * Alaska and Hawaii are their own DXCC entities, often logged without a state.
+     * Other countries have codes that look like states.
      */
-    private function leadingRecord(Collection $contacts): ?array
+    private function usState(object $contact): ?string
     {
-        $record = $contacts
-            ->whereNotNull('distance')
-            ->groupBy('mode')
-            ->sortByDesc(fn (Collection $inMode): int => $inMode->count())
-            ->sortBy(fn (Collection $inMode, string $mode): int => LogbookModeGroup::fromMode($mode)->position())
-            ->first()
-            ?->first();
+        $state = match ($contact->country) {
+            'Alaska' => 'AK',
+            'Hawaii' => 'HI',
+            'United States' => strtoupper(trim((string) $contact->to_state)),
+            default => null,
+        };
+
+        return in_array($state, self::US_STATES, true) ? $state : null;
+    }
+
+    /**
+     * @param  Collection<int, object>  $contacts  farthest first
+     * @return array{distance: int, to_country: string|null}|null
+     */
+    private function farthest(Collection $contacts): ?array
+    {
+        $record = $contacts->whereNotNull('distance')->first();
 
         if ($record === null) {
             return null;
         }
 
         return [
-            'mode' => (string) $record->mode,
             'distance' => (int) round((float) $record->distance),
             'to_country' => $record->country,
         ];

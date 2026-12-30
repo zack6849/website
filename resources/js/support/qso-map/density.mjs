@@ -30,25 +30,46 @@ function zoomToSeparate(degrees) {
     return Math.min(MAX_BADGE_ZOOM, Math.max(0, zoom));
 }
 
+// The distance in degrees from each point to its CROWD_SIZE-th nearest neighbour, or
+// Infinity. Points are walked outwards by latitude: two are never closer than their
+// latitudes, so the search can stop early instead of comparing every pair.
+function crowdDistances(points) {
+    const sorted = [...points].sort((a, b) => a.latitude - b.latitude);
+    const distances = new Map();
+    sorted.forEach((point, position) => {
+        const nearest = Array(CROWD_SIZE).fill(Infinity);
+        let below = position - 1;
+        let above = position + 1;
+        for (;;) {
+            const gapBelow = below >= 0 ? point.latitude - sorted[below].latitude : Infinity;
+            const gapAbove = above < sorted.length ? sorted[above].latitude - point.latitude : Infinity;
+            if (Math.min(gapBelow, gapAbove) >= nearest.at(-1)) break;
+            const other = sorted[gapBelow <= gapAbove ? below-- : above++];
+            const degrees = degreesBetween(point.vector, other.vector);
+            if (degrees < nearest.at(-1)) {
+                nearest[CROWD_SIZE - 1] = degrees;
+                nearest.sort((a, b) => a - b);
+            }
+        }
+        distances.set(point.index, nearest.at(-1));
+    });
+    return distances;
+}
+
 // Adds a badge_zoom property to each contact: the zoom from which it has room
 // to be drawn as a badge instead of a dot.
 export function withBadgeZoom(contacts) {
-    const vectors = contacts.features.map(({geometry}) => (
-        isCoordinatePair(geometry?.coordinates) ? toUnitVector(geometry.coordinates) : null
+    const points = contacts.features.flatMap(({geometry}, index) => (
+        isCoordinatePair(geometry?.coordinates)
+            ? [{index, latitude: Number(geometry.coordinates[1]), vector: toUnitVector(geometry.coordinates)}]
+            : []
     ));
-    const badgeZoom = index => {
-        if (vectors[index] === null) return 0;
-        const distances = vectors
-            .filter((vector, other) => vector !== null && other !== index)
-            .map(vector => degreesBetween(vectors[index], vector))
-            .sort((a, b) => a - b);
-        return distances.length < CROWD_SIZE ? 0 : zoomToSeparate(distances[CROWD_SIZE - 1]);
-    };
+    const distances = crowdDistances(points);
     return {
         ...contacts,
         features: contacts.features.map((feature, index) => ({
             ...feature,
-            properties: {...feature.properties, badge_zoom: badgeZoom(index)},
+            properties: {...feature.properties, badge_zoom: zoomToSeparate(distances.get(index) ?? Infinity)},
         })),
     };
 }

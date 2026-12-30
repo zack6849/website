@@ -33,7 +33,7 @@ const HEIGHT = 150;
 const CENTER = [WIDTH / 2, 77];
 // Too close to the middle to tell which option was meant.
 const DEAD_ZONE = 12;
-const DEGREES_PER_OPTION = 45;
+const DEGREES_PER_OPTION = 60;
 const MAX_SWEEP_DEGREES = 260;
 
 // A rotary switch with its options printed around the knob.
@@ -130,6 +130,7 @@ export default {
     min-width: 24px;
     min-height: 24px;
     font-size: clamp(10.5px, 2.9vw, 12px);
+    text-transform: uppercase;
     font-weight: 700;
     color: #e8e6dc;
     cursor: pointer;

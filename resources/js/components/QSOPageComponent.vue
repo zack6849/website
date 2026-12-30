@@ -18,18 +18,22 @@
 
         <QSORadio v-if="isRetro" ref="page" v-bind="{...$attrs, ...carried}" :breakdown="breakdown" />
         <QSOMap v-else ref="page" v-bind="{...$attrs, ...carried}" />
+        <GlossaryTip />
     </div>
 </template>
 
 <script>
 import {createIsland} from '../support/islands.mjs';
+import {ALL} from '../support/qso-map/filters.mjs';
 import {CLASSIC, initialView, RETRO, saveView} from '../support/qso-map/pageView.mjs';
+import GlossaryTip from './qso-map/GlossaryTip.vue';
 
 // Switches between the two versions of the radio page. Each loads only when
 // shown, and takes the same props.
 export default {
     name: 'QSOPageComponent',
     components: {
+        GlossaryTip,
         QSOMap: createIsland(() => import('./QSOMapComponent.vue'), 'Radio map'),
         QSORadio: createIsland(() => import('./QSORadioComponent.vue'), 'Radio'),
     },
@@ -50,7 +54,8 @@ export default {
         toggle() {
             // Absent if that version is still loading or failed to load.
             const {filters, selectedContactId} = this.$refs.page ?? {};
-            if (filters) this.carried = {initialFilters: {...filters}, initialContactId: selectedContactId};
+            // The radio filters by type of mode and the plain version by mode, so that one starts over.
+            if (filters) this.carried = {initialFilters: {...filters, mode: ALL}, initialContactId: selectedContactId};
             this.view = this.isRetro ? CLASSIC : RETRO;
             saveView(this.view);
         },

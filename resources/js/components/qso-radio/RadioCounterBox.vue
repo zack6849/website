@@ -4,25 +4,29 @@
             <dl class="radio-counters" aria-live="polite">
                 <div>
                     <dt class="radio-label">Contacts</dt>
-                    <dd><NixieDisplay :value="padded(totals, row => row.total)" /></dd>
+                    <dd><NixieDisplay :value="padded(row => row.total)" /></dd>
                 </div>
                 <div>
                     <dt class="radio-label">Countries &amp; regions</dt>
-                    <dd><NixieDisplay :value="padded(totals, row => row.regions)" /></dd>
+                    <dd><NixieDisplay :value="padded(row => row.regions)" /></dd>
                 </div>
-                <div v-for="row in records" :key="row.mode" class="radio-record" :class="{'is-leading': row.mode === leadingMode}">
-                    <dt class="radio-label" v-text="`Farthest by ${row.mode} (mi)`" />
+                <div v-for="stat in extras" :key="stat.label" class="radio-extra">
+                    <dt class="radio-label" v-text="stat.label" />
+                    <dd><NixieDisplay :value="padded(stat.from)" /></dd>
+                </div>
+                <div class="radio-record">
+                    <dt class="radio-label">Farthest contact (mi)</dt>
                     <dd>
-                        <NixieDisplay :value="row.distance" />
+                        <NixieDisplay :value="padded(row => row.farthest?.distance)" />
                         <div class="radio-record-country">
-                            <NixieDisplay :value="row.country" letters />
+                            <NixieDisplay :value="country" letters />
                         </div>
                     </dd>
                 </div>
             </dl>
             <div class="radio-box-switches">
                 <RadioKeySwitch v-model="band" label="Band" :options="bands" />
-                <RadioKeySwitch v-model="mode" label="Mode" :options="modes" />
+                <RadioKeySwitch v-model="type" label="Mode" :options="types" />
             </div>
         </div>
     </section>
@@ -35,10 +39,17 @@ import RadioKeySwitch from './RadioKeySwitch.vue';
 
 // Holds the place of an unlit comma. Unlike a plain space, it is not a tube.
 const UNLIT_COMMA = '\u2008';
-const NOTHING = {total: 0, regions: 0, farthest: null};
+const NOTHING = {total: 0, regions: 0, states: 0, parks: 0, best_day: 0, days: 0, farthest: null};
+// Shown only where there is room, beside the radio.
+const EXTRAS = [
+    {label: 'US states', from: row => row.states},
+    {label: 'Parks', from: row => row.parks},
+    {label: 'Most in a day', from: row => row.best_day},
+    {label: 'Days on air', from: row => row.days},
+];
 
-// The logbook's totals and records, as a scoreboard beside the radio. On narrower
-// screens it stands on top of the radio and shows only the leading record.
+// The logbook's totals and farthest contact, as a scoreboard beside the radio, or on
+// top of it on narrower screens.
 // Its switches are its own: the radio's band and mode do not affect it.
 export default {
     name: 'RadioCounterBox',
@@ -48,55 +59,36 @@ export default {
         breakdown: {type: Array, required: true},
     },
     data() {
-        return {band: ALL, mode: ALL};
+        return {band: ALL, type: ALL, extras: EXTRAS};
     },
     computed: {
         bands() {
             return [ALL, ...byWavelength(this.optionsOf('band'))];
         },
-        modes() {
-            return [ALL, ...this.optionsOf('mode').sort()];
+        types() {
+            return [ALL, ...this.optionsOf('mode_type')];
         },
         totals() {
-            return this.totalsFor(this.band, this.mode);
+            return this.totalsFor(this.band, this.type);
         },
-        // Busiest first, whatever the switches say, so the rows never move.
-        recordModes() {
-            const contactsIn = mode => this.totalsFor(ALL, mode).total;
-            return this.optionsOf('mode').sort((a, b) => contactsIn(b) - contactsIn(a));
-        },
-        leadingMode() {
-            if (this.mode !== ALL) return this.mode;
-            return this.totals.farthest?.mode ?? this.recordModes[0];
-        },
-        // The modes that are switched off keep their row, unlit.
-        records() {
-            return this.recordModes.map(mode => {
-                const isOn = this.mode === ALL || this.mode === mode;
-                const totals = isOn ? this.totalsFor(this.band, mode) : NOTHING;
-                return {
-                    mode,
-                    distance: this.padded(totals, row => row.farthest?.distance),
-                    country: (totals.farthest?.to_country ?? '').padEnd(this.longestCountry),
-                };
-            });
-        },
-        longestCountry() {
-            return Math.max(...this.breakdown.map(row => row.farthest?.to_country?.length ?? 0));
+        // One tube for each letter of the longest name, with the unused ones unlit.
+        country() {
+            const longest = Math.max(...this.breakdown.map(row => row.farthest?.to_country?.length ?? 0));
+            return (this.totals.farthest?.to_country ?? '').padEnd(longest);
         },
     },
     methods: {
         optionsOf(field) {
             return [...new Set(this.breakdown.map(row => row[field]))].filter(option => option !== ALL);
         },
-        totalsFor(band, mode) {
-            return this.breakdown.find(row => row.band === band && row.mode === mode) ?? NOTHING;
+        totalsFor(band, type) {
+            return this.breakdown.find(row => row.band === band && row.mode_type === type) ?? NOTHING;
         },
         // Leading zeros light every tube, so each counter always fits its largest number.
         // With no number at all, the tubes stay unlit.
-        padded(totals, numberFrom) {
+        padded(numberFrom) {
             const largest = Math.max(...this.breakdown.map(row => numberFrom(row) ?? 0)).toLocaleString('en-US');
-            const number = numberFrom(totals)?.toLocaleString('en-US');
+            const number = numberFrom(this.totals)?.toLocaleString('en-US');
             if (number === undefined) return largest.replace(/\d/g, ' ').replaceAll(',', UNLIT_COMMA);
             return largest.replace(/\d/g, '0').slice(0, largest.length - number.length) + number;
         },
@@ -158,10 +150,9 @@ export default {
     font-size: 32px;
 }
 
-/* Only the scoreboard has room for the rest. */
 @media (max-width: 1279px) {
-    .radio-record:not(.is-leading) {
-        display: none !important;
+    .radio-extra {
+        display: none;
     }
 }
 
@@ -281,10 +272,15 @@ export default {
     }
 }
 
-/* The scoreboard: one column as tall as the radio, a row to each record. */
+.radio-box .radio-keys button {
+    text-transform: uppercase;
+}
+
+/* The scoreboard: two counters to a row, standing on the same ground as the radio. */
 @media (min-width: 1280px) {
     .radio-box {
         order: 1;
+        align-self: end;
         width: auto;
         margin: 0;
     }
@@ -293,33 +289,36 @@ export default {
         content: none;
     }
 
-    .radio-box-face {
-        display: flex;
-        flex-direction: column;
-        height: 100%;
-    }
-
     .radio-counters {
-        flex: 1;
-        grid-template-columns: auto minmax(0, 1fr);
-        grid-auto-rows: 1fr;
+        grid-template-columns: 47fr 53fr;
         padding: 0;
     }
 
     .radio-counters > div {
-        display: grid;
-        align-content: center;
-        padding: 10px 14px;
+        min-width: 0;
+        padding: 12px 14px;
+        border-bottom: 1px solid #3a3933;
+    }
+
+    .radio-counters > .radio-record {
+        grid-column: 1 / -1;
+        border-left: 0;
+    }
+
+    .radio-counters > .radio-extra:nth-child(odd) {
+        border-left: 0;
+    }
+
+    .radio-counters > .radio-record {
+        border-bottom: 0;
     }
 
     .radio-counters .radio-label {
         font-size: 11px;
     }
 
-    .radio-counters > .radio-record {
-        grid-column: 1 / -1;
-        border: 0;
-        border-top: 1px solid #3a3933;
+    .radio-counters dd {
+        margin-top: 6px;
     }
 
     .radio-record dd {

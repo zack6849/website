@@ -31,8 +31,9 @@ test('production graph defers MapLibre JS, CSS, and worker to the radio island',
     const mapCss = await readFile(new URL(`public/build/${map.css[0]}`, root), 'utf8');
     assert.match(mapCss, /\.maplibregl-/);
     const assets = await readdir(new URL('public/build/assets/', root));
-    // Pages use system fonts and the hosted Nunito, so the build ships none.
-    assert.deepEqual(assets.filter(name => /materialdesignicons|\.woff2?$|\.ttf$|\.eot$/.test(name)), []);
+    // Pages use system fonts and the hosted Nunito, so the build ships only the radio's segment font.
+    assert.deepEqual(assets.filter(name => /materialdesignicons|\.woff2?$|\.ttf$|\.eot$/.test(name))
+        .filter(name => !/^DSEG14Classic-Regular-[\w-]+\.woff2$/.test(name)), []);
 });
 
 test('banner CSS leaves public image resolution to HomeBanner, not Vite', async () => {

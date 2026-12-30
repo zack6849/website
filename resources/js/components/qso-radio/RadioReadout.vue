@@ -8,16 +8,17 @@
             <NixieDisplay :value="frequency" class="radio-frequency" />
             <span class="radio-label normal-case">MHz</span>
         </div>
-        <div class="radio-vfd">
-            <div>
-                <strong v-text="contact.to_callsign ?? 'No signal'" />
-                <span v-text="[contact.band, contact.mode].filter(Boolean).join(' ')" />
+        <div class="radio-lcd">
+            <div class="radio-lcd-station">
+                <RadioSegmentText class="radio-lcd-callsign" :text="contact.to_callsign ?? 'No signal'" />
+                <RadioSegmentText :text="signal" :cells="8" />
             </div>
-            <div v-text="contact.display_location ?? contact.to_country" />
-            <div class="radio-vfd-log">
-                <span v-text="date" />
-                <span v-if="shared">{{ shared.position }}/{{ shared.count }} on {{ frequency }}</span>
-            </div>
+            <RadioSegmentText :text="place" />
+            <RadioSegmentText :text="date" />
+        </div>
+        <div class="radio-count">
+            <span class="radio-label">On freq</span>
+            <div class="radio-lcd"><RadioSegmentText :text="position" :cells="7" /></div>
         </div>
         <div class="radio-dial-row">
             <button type="button" aria-label="Previous contact" :aria-disabled="index <= 0" @click="$emit('turn', -1)">
@@ -41,15 +42,17 @@
 </template>
 
 <script>
+import {segmentText} from '../../support/qso-radio/segments.mjs';
 import {formatMegahertz} from '../../support/qso-radio/tuning.mjs';
 import NixieDisplay from './NixieDisplay.vue';
 import RadioDial from './RadioDial.vue';
+import RadioSegmentText from './RadioSegmentText.vue';
 
 // The station display: frequency tubes, the contact's details, and the dial
 // with a button at each end for the previous and next contact.
 export default {
     name: 'RadioReadout',
-    components: {NixieDisplay, RadioDial},
+    components: {NixieDisplay, RadioDial, RadioSegmentText},
     props: {
         // The tuned contact's properties; empty when there is none.
         contact: {type: Object, required: true},
@@ -69,6 +72,18 @@ export default {
         frequency() {
             return formatMegahertz(this.khz);
         },
+        // Places written in another alphabet cannot be shown, so those give the country.
+        place() {
+            return segmentText(this.contact.display_location) || this.contact.to_country || '';
+        },
+        signal() {
+            return [this.contact.band, this.contact.mode].filter(Boolean).join(' ');
+        },
+        // Where the contact comes among those on the same frequency.
+        position() {
+            if (this.shared) return `${this.shared.position}/${this.shared.count}`;
+            return this.index < 0 ? '' : '1/1';
+        },
         date() {
             return this.contact.qso_date ? `${this.contact.qso_date.slice(0, 16)} UTC` : '';
         },
@@ -79,9 +94,9 @@ export default {
 <style>
 .radio-readout {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: auto minmax(0, 1fr) 76px;
     align-items: center;
-    gap: 10px 26px;
+    gap: 10px;
     padding: 12px 16px;
     background: #0d0c0b;
     border-radius: 4px;
@@ -93,12 +108,13 @@ export default {
     align-items: center;
     justify-content: center;
     gap: 16px;
+    margin-right: 16px;
 }
 
 .radio-dial-row {
     grid-column: 1 / -1;
     display: grid;
-    grid-template-columns: 48px minmax(0, 1fr) 48px;
+    grid-template-columns: 76px minmax(0, 1fr) 76px;
     gap: 10px;
 }
 
@@ -174,42 +190,89 @@ export default {
     box-shadow: 0 0 9px #ff3019, 0 0 0 1px #55534a;
 }
 
-.radio-vfd {
+.radio-lcd {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: space-evenly;
+    align-self: stretch;
+    gap: 8px;
     min-width: 0;
-    font: 14px/1.45 ui-monospace, "DejaVu Sans Mono", monospace;
+    padding: 14px 16px;
+    font-size: 13px;
     color: #7fe9dc;
-    text-shadow: 0 0 7px #2fd6c488;
-}
-
-.radio-vfd > div {
-    min-height: 1.45em;
+    /* Light bleeding from the segments, close in and then further out. */
+    text-shadow: 0 0 2px #7fe9dc99, 0 0 9px #2fd6c4b3;
+    /* The backlight is a little weaker towards the edges. */
+    background: radial-gradient(ellipse at 45% 50%, #0a2d2b, #051a19 95%);
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    border-radius: 3px;
+    box-shadow: 0 0 0 1px #000, inset 0 2px 8px #000a;
 }
 
-.radio-vfd > div:has(span) {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 12px;
+.radio-lcd-station {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 5px;
 }
 
-/* Room for the count to wrap, so that tuning never moves the layout. */
-.radio-vfd > .radio-vfd-log {
-    flex-wrap: wrap;
-    align-content: start;
-    gap: 0 8px;
-    min-height: 2.9em;
-}
-
-.radio-vfd strong {
+.radio-lcd-callsign {
     font-size: 19px;
-    line-height: 1.3;
-    color: #b9fff5;
+}
+
+/* Right above the button for the next contact. */
+.radio-count {
+    display: grid;
+    align-self: end;
+    justify-items: center;
+    gap: 7px;
+}
+
+.radio-count .radio-lcd {
+    padding: 9px 6px;
+    font-size: 11px;
+}
+
+@media (min-width: 1280px) {
+    .radio-readout > .radio-lcd {
+        gap: 9px;
+        font-size: 15px;
+    }
+
+    .radio-lcd-callsign {
+        font-size: 24px;
+    }
+}
+
+/* Beside the scoreboard there is less room, and the callsign has to fit. */
+@media (min-width: 1280px) and (max-width: 1499px) {
+    .radio-readout .radio-frequency {
+        font-size: 40px;
+    }
+
+    .radio-readout-frequency {
+        gap: 10px;
+        margin-right: 6px;
+    }
+
+    .radio-readout > .radio-lcd {
+        font-size: 13px;
+    }
+
+    .radio-lcd-callsign {
+        font-size: 17px;
+    }
 }
 
 @media (max-width: 1023px) {
+    .radio-readout {
+        grid-template-columns: minmax(0, 1fr) 76px;
+    }
+
+    .radio-readout-frequency {
+        grid-column: 1 / -1;
+    }
+
     .radio-frequency {
         font-size: clamp(30px, 6.3vw, 54px);
     }
@@ -224,6 +287,7 @@ export default {
 
     .radio-readout-frequency {
         gap: 9px;
+        margin-right: 0;
     }
 
     .radio-frequency {
@@ -235,12 +299,20 @@ export default {
         gap: 6px;
     }
 
-    .radio-vfd {
-        font-size: 11.5px;
+    .radio-readout > .radio-lcd {
+        padding: 14px 12px;
+        font-size: 12px;
     }
 
-    .radio-vfd > .radio-vfd-log {
-        min-height: 1.45em;
+    .radio-lcd-callsign {
+        font-size: clamp(15px, 4.2vw, 21px);
+    }
+
+    .radio-count {
+        display: flex;
+        align-items: center;
+        justify-content: end;
+        gap: 10px;
     }
 }
 

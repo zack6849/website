@@ -20,11 +20,13 @@ export const RETRO_THEME = {
     badgeStroke: '#1b130a',
     label: '#7fe9dc',
     labelHalo: HALO,
+    // It shows the whole logbook rather than the first few hundred contacts.
+    denseDots: true,
 };
 
 // The same map for the plain version. Its cream outlines keep the darker band colors
 // (80M, 12M) visible, and match its label color.
-export const CLASSIC_THEME = {...RETRO_THEME, badgeStroke: LABEL};
+export const CLASSIC_THEME = {...RETRO_THEME, badgeStroke: LABEL, denseDots: false};
 
 function layerColors(layer) {
     const isWater = layer.id.startsWith('water');

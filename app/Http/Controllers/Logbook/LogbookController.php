@@ -26,6 +26,11 @@ class LogbookController extends Controller
         );
     }
 
+    public function getAllContacts(): array
+    {
+        return $this->geoJsonService->allContacts();
+    }
+
     public function getWorkedModes(): Collection
     {
         return $this->geoJsonService->getWorkedModes();
