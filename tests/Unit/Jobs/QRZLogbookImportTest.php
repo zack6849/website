@@ -8,11 +8,13 @@ use App\Jobs\Logbook\QRZLogbookImport;
 use App\Models\Callsign;
 use App\Models\LogbookEntry;
 use App\Models\LogbookEntryVisibilityOverride;
+use App\Services\Logbook\LogbookGeographyService;
 use App\Services\LogbookEntryIdentity;
 use App\Services\ParksOnTheAirService;
 use App\Services\QRZLogbookService;
 use Illuminate\Support\Facades\Cache;
 use Mockery\MockInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
@@ -179,9 +181,90 @@ class QRZLogbookImportTest extends TestCase
         $this->assertDatabaseHas('logbook_entries', [
             'qrz_logid' => '666666666',
             'to_latitude' => '0.00000',
-            'to_longitude' => '-78.30000',
-            'to_coordinates' => '0.00000,-78.30000',
+            'to_longitude' => '-78.50000',
+            'to_coordinates' => '0.00000,-78.50000',
         ]);
+    }
+
+    #[Test]
+    #[DataProvider('adifCoordinateProvider')]
+    public function adifDegreesAndMinutesBecomeDecimalDegrees(?string $adif, ?string $expected): void
+    {
+        $this->assertSame($expected, (new QRZLogbookImport())->transformCoordinates($adif));
+    }
+
+    public static function adifCoordinateProvider(): array
+    {
+        return [
+            'half a degree is 30 minutes' => ['N040 30.000', '40.50000'],
+            'west is negative' => ['W078 15.000', '-78.25000'],
+            'south is negative' => ['S033 45.000', '-33.75000'],
+            'south of the equator by less than a degree' => ['S000 30.000', '-0.50000'],
+            'fractional minutes' => ['E151 12.345', '151.20575'],
+            'just under a full degree' => ['N027 59.999', '27.99998'],
+            'no decimal part' => ['N27 06', '27.10000'],
+            'missing' => [null, null],
+            'unparseable' => ['somewhere', null],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('adifDistanceProvider')]
+    public function adifKilometersAreStoredAsMiles(?string $kilometers, ?int $expectedMiles): void
+    {
+        $entry = $this->importRecord($this->adifRecord(['DISTANCE' => $kilometers]));
+
+        $this->assertSame($expectedMiles, $entry->distance);
+    }
+
+    public static function adifDistanceProvider(): array
+    {
+        return [
+            'whole kilometers' => ['100', 62],
+            'rounds to the nearest mile' => ['1386.4', 861],
+            'the far side of the world' => ['18162', 11285],
+            'zero is a real distance' => ['0', 0],
+            'missing' => [null, null],
+            'blank' => ['', null],
+            'not a number' => ['unknown', null],
+            'negative' => ['-5', null],
+        ];
+    }
+
+    #[Test]
+    public function storedDistanceAgreesWithTheDistanceBetweenTheStations(): void
+    {
+        // Independent of any conversion factor: the reported distance and the
+        // coordinates describe the same path, so a unit mix-up in either the
+        // importer or the geography service makes them disagree by ~1.6x.
+        // Real reference: Tampa, FL to London is about 7,120 km.
+        $entry = $this->importRecord($this->adifRecord([
+            'MY_LAT' => 'N28 00.000',
+            'MY_LON' => 'W082 00.000',
+            'LAT' => 'N51 00.000',
+            'LON' => 'W000 00.000',
+            'DISTANCE' => '7120',
+        ]));
+
+        $miles = (new LogbookGeographyService())->haversineMiles(
+            (float) $entry->from_latitude,
+            (float) $entry->from_longitude,
+            (float) $entry->to_latitude,
+            (float) $entry->to_longitude,
+        );
+
+        $this->assertEqualsWithDelta($miles, $entry->distance, $miles * 0.02);
+    }
+
+    private function importRecord(array $record): LogbookEntry
+    {
+        $this->mock(QRZLogbookService::class, function (MockInterface $mock) use ($record) {
+            $mock->shouldReceive('getLogbookEntries')->once()->andReturn([$record]);
+        });
+
+        dispatch_sync(resolve(QRZLogbookImport::class));
+
+        return LogbookEntry::query()->sole();
     }
 
     private function adifRecord(array $overrides = []): array

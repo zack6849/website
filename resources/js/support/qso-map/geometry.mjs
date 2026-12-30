@@ -98,6 +98,26 @@ export function selectionBounds(start, end) {
     ];
 }
 
+// Degrees around the globe between two positions; 180 is the far side.
+export function angularDistance(start, end) {
+    const radians = value => Number(value) * Math.PI / 180;
+    const [lng1, lat1, lng2, lat2] = [...start, ...end].map(radians);
+    const cosine = Math.sin(lat1) * Math.sin(lat2)
+        + Math.cos(lat1) * Math.cos(lat2) * Math.cos(lng2 - lng1);
+    return Math.acos(Math.max(-1, Math.min(1, cosine))) * 180 / Math.PI;
+}
+
+// Room for the whole curve drawn by selectedPath(), not only its ends.
+export function pathBounds(start, end) {
+    const points = generateArcCoordinates(start, end);
+    const longitudes = points.map(([lng]) => Number(lng));
+    const latitudes = points.map(([, lat]) => Number(lat));
+    return [
+        [Math.min(...longitudes), Math.min(...latitudes)],
+        [Math.max(...longitudes), Math.min(85, Math.max(...latitudes))],
+    ];
+}
+
 export function popupCoordinates(feature, lngLat = null) {
     const coordinates = feature.geometry.coordinates.slice();
     if (lngLat !== null) {

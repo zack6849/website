@@ -112,6 +112,19 @@ class LogbookEntry extends Model
     }
 
     /**
+     * Contacts that anyone can see on the radio map.
+     *
+     * @param Builder<LogbookEntry> $query
+     */
+    public function scopeOnPublicMap(Builder $query): Builder
+    {
+        return $query
+            ->where('hidden_from_public', false)
+            ->whereNotNull('to_latitude')
+            ->whereNotNull('to_longitude');
+    }
+
+    /**
      * @param Builder<LogbookEntry> $query
      */
     public function scopeSearch(Builder $query, string $search): Builder

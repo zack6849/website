@@ -118,7 +118,7 @@ function selectionFixture(qth = {lng: -75, lat: 40}) {
     const map = new FakeMap();
     const popups = [];
     const selection = createSelection({
-        map, qth, ...clock,
+        map, getQth: () => qth, ...clock,
         createPopup() {
             const popup = {
                 removed: false,
@@ -161,6 +161,26 @@ test('selection preserves fit/ease/popup timing and cancels stale callbacks on r
     assert.equal(f.popups.length, 2);
 });
 
+test('framing the path keeps both ends in view', () => {
+    const f = selectionFixture();
+    f.selection.focus(feature(1), {animate: true, framePath: true});
+    const [name, [[west, south], [east, north]]] = f.map.calls.at(-1);
+    assert.equal(name, 'fitBounds');
+    assert.ok(west <= -75 && east >= -74 && south <= 40 && north >= 42);
+    f.clock.run(875);
+    assert.equal(f.map.calls.at(-1)[0], 'fitBounds', 'no close-up follows');
+    assert.deepEqual(f.popups[0].coordinates, [-74, 42]);
+    f.selection.focus(feature(1), {animate: true, framePath: true, coveredTop: 100});
+    assert.equal(f.map.calls.at(-1)[2]?.padding.top ?? f.map.calls.at(-1)[1].padding.top, 148);
+    f.clock.run(875);
+    f.selection.focus(feature(2, [115, -32]), {animate: true, framePath: true});
+    assert.equal(f.map.calls.at(-1)[0], 'flyTo', 'the far side of the globe cannot be framed with home');
+    assert.equal(f.popups[0].removed, true);
+    f.clock.run(875);
+    assert.equal(f.popups.length, 3);
+    f.selection.dispose();
+});
+
 test('same-position, missing-QTH, world-copy and invalid selections preserve fallback behavior and cancellation', () => {
     const f = selectionFixture();
     f.selection.focus(feature(1, [-75, 40]), {animate: true});
@@ -187,7 +207,7 @@ test('icons deduplicate pending loads, accept late images, and detach callbacks 
     const clock = timers();
     const images = [];
     const icons = createMapIcons({
-        map, ...clock, createImage() { const image = {}; images.push(image); return image; },
+        map, modeIcons: ['mode-phone'], ...clock, createImage() { const image = {}; images.push(image); return image; },
     });
     const first = icons.register('mode-phone');
     assert.equal(icons.register('mode-phone'), first);
@@ -216,7 +236,7 @@ test('icon errors settle registration and unknown/preloaded style images do not 
     const errors = [];
     let image;
     const icons = createMapIcons({
-        map, ...clock, createImage() { image = {}; return image; }, onError: error => errors.push(error),
+        map, modeIcons: ['mode-phone', 'mode-digital'], ...clock, createImage() { image = {}; return image; }, onError: error => errors.push(error),
     });
     await icons.register('mode-phone');
     await icons.register('unknown');
@@ -242,7 +262,9 @@ test('requests ignore stale success/error/finally, invalidate debounce responses
         },
         onError: error => errors.push(error),
     });
-    const load = key => requests.load(key, key, data => accepted.push(data), () => settled.push(key));
+    const load = key => requests.load(key, key, {
+        onSuccess: data => accepted.push(data), onSettled: () => settled.push(key),
+    });
     const old = load('qsos');
     const latest = load('qsos');
     assert.equal(calls[0].signal.aborted, true);
@@ -275,12 +297,15 @@ test('requests ignore stale success/error/finally, invalidate debounce responses
 });
 
 test('current request errors are reported and loading settles', async () => {
-    const errors = [], settled = [];
+    const errors = [], settled = [], failed = [];
     const error = new Error('network');
     const requests = createRequests({
         get: () => Promise.reject(error), onError: value => errors.push(value),
     });
-    await requests.load('qsos', '/api', () => assert.fail(), () => settled.push(true));
+    await requests.load('qsos', '/api', {
+        onSuccess: () => assert.fail(), onFailure: () => failed.push(true), onSettled: () => settled.push(true),
+    });
+    assert.deepEqual(failed, [true]);
     assert.deepEqual(errors, [error]);
     assert.deepEqual(settled, [true]);
     requests.dispose();

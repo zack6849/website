@@ -125,6 +125,21 @@ class LogbookEntryResourceTest extends TestCase
     }
 
     #[Test]
+    public function withholdsCitiesThatHoldAPostalAddress(): void
+    {
+        foreach (['po box 1 Sometown', '12345 Sometown', '1 Main St', 'Sometown (0)1 - 234'] as $address) {
+            $resource = (new LogbookEntryResource($this->logbookEntry(['to_city' => $address])))->toArray(new Request());
+
+            $this->assertNull($resource['to_city'], $address);
+            $this->assertSame('United States', $resource['display_location'], $address);
+            $this->assertStringNotContainsString($address, (string) json_encode($resource));
+        }
+
+        $withState = $this->logbookEntry(['to_city' => '1 Main St', 'to_state' => 'AK']);
+        $this->assertSame('AK, United States', (new LogbookEntryResource($withState))->toArray(new Request())['display_location']);
+    }
+
+    #[Test]
     public function usesPotaParkLocationWhenCityAndStateAreUnavailable(): void
     {
         $entry = $this->logbookEntry([

@@ -6,9 +6,10 @@ const root = new URL('../../../', import.meta.url);
 
 test('production graph defers MapLibre JS, CSS, and worker to the radio island', async () => {
     const manifest = JSON.parse(await readFile(new URL('public/build/manifest.json', root), 'utf8'));
-    const mapKey = 'resources/js/components/QSOMapComponent.vue';
+    // Vite drops the source path from the key once another page shares the chunk.
+    const mapKey = Object.keys(manifest).find(key => /QSOMapComponent[^/]*\.(vue|js)$/.test(key));
     const map = manifest[mapKey];
-    assert.ok(map.isDynamicEntry);
+    assert.ok(map?.isDynamicEntry);
     assert.ok(manifest['resources/js/vue.js'].dynamicImports.includes(mapKey));
     function eagerKeys(key, seen = new Set()) {
         if (seen.has(key)) return seen;
@@ -30,7 +31,12 @@ test('production graph defers MapLibre JS, CSS, and worker to the radio island',
     const mapCss = await readFile(new URL(`public/build/${map.css[0]}`, root), 'utf8');
     assert.match(mapCss, /\.maplibregl-/);
     const assets = await readdir(new URL('public/build/assets/', root));
-    assert.ok(!assets.some(name => /materialdesignicons|\.woff2?$|\.ttf$|\.eot$/.test(name)));
+    // The paper logbook's handwriting is the only font shipped, and only with that page.
+    const fonts = assets.filter(name => /materialdesignicons|\.woff2?$|\.ttf$|\.eot$/.test(name));
+    assert.deepEqual(fonts.filter(name => !/^kalam-latin-(400|700)-normal-/.test(name)), []);
+    const fontOwners = Object.keys(manifest)
+        .filter(key => (manifest[key].assets ?? []).some(asset => /kalam/.test(asset)));
+    assert.deepEqual(fontOwners, ['resources/js/components/QSORadioComponent.vue']);
 });
 
 test('banner CSS leaves public image resolution to HomeBanner, not Vite', async () => {

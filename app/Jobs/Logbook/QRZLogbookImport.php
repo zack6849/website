@@ -7,6 +7,7 @@ use App\Models\LogbookEntry;
 use App\Models\LogbookEntryVisibilityOverride;
 use App\Models\POTAPark;
 use App\Services\Logbook\LogbookCache;
+use App\Services\Logbook\LogbookGeographyService;
 use App\Services\LogbookEntryIdentity;
 use App\Services\ParksOnTheAirService;
 use App\Services\QRZLogbookService;
@@ -26,6 +27,7 @@ class QRZLogbookImport implements ShouldQueue
     private QRZLogbookService $logbookService;
     private ParksOnTheAirService $potaService;
     private LogbookEntryIdentity $entryIdentity;
+    private LogbookGeographyService $geography;
 
     /**
      * Create a new job instance.
@@ -46,11 +48,13 @@ class QRZLogbookImport implements ShouldQueue
         ParksOnTheAirService          $parksOnTheAirServiceProvider,
         LogbookEntryIdentity          $entryIdentity,
         LogbookCache                  $logbookCache,
+        LogbookGeographyService       $geography,
     )
     {
         $this->logbookService = $logbookProvider;
         $this->potaService = $parksOnTheAirServiceProvider;
         $this->entryIdentity = $entryIdentity;
+        $this->geography = $geography;
         $records = $logbookCache->rememberEntries(function() {
           return $this->logbookService->getLogbookEntries();
         });
@@ -138,7 +142,7 @@ class QRZLogbookImport implements ShouldQueue
             'to_coordinates' => $this->combineCoordinates($theirLat, $theirLon),
             'to_latitude' => $theirLat,
             'to_longitude' => $theirLon,
-            'distance' => Arr::get($record, 'DISTANCE'),
+            'distance' => $this->distanceInMiles($record),
             'comments' => Arr::get($record, 'COMMENT')
         ]);
         $timestamp = Carbon::createFromFormat('YmdHi', $record['QSO_DATE'] . $record['TIME_ON']);
@@ -182,6 +186,20 @@ class QRZLogbookImport implements ShouldQueue
         return trim((string) $logId);
     }
 
+    /**
+     * ADIF defines DISTANCE in kilometers; logbook_entries.distance is miles.
+     */
+    private function distanceInMiles(array $record): ?int
+    {
+        $kilometers = Arr::get($record, 'DISTANCE');
+
+        if (! is_numeric($kilometers) || (float) $kilometers < 0) {
+            return null;
+        }
+
+        return (int) round($this->geography->kilometersToMiles((float) $kilometers));
+    }
+
     private function optionalString(mixed $value): ?string
     {
         if ($value === null) {
@@ -194,7 +212,8 @@ class QRZLogbookImport implements ShouldQueue
     }
 
     /**
-     * Parses an ADIF "N40 00.000"-style coordinate into a decimal-degrees string.
+     * Parses an ADIF "N40 30.000"-style coordinate (degrees and decimal
+     * minutes) into a decimal-degrees string, here "40.50000".
      *
      * Returns null only when the value can't be parsed. A genuinely zero
      * latitude or longitude is a real position (equator, prime meridian) -
@@ -204,19 +223,18 @@ class QRZLogbookImport implements ShouldQueue
      */
     public function transformCoordinates($coordinates): ?string
     {
-        $matches = [];
-        preg_match('/([NSEW])(\d+)\s(\d+)\.?(\d+)/', (string) $coordinates, $matches);
-        array_shift($matches);
-        $direction = array_shift($matches);
-        $mainLocator = array_shift($matches);
-
-        if ($direction === null || $mainLocator === null) {
+        if (! preg_match('/([NSEW])(\d+)\s(\d+(?:\.\d+)?)/', (string) $coordinates, $matches)) {
             return null;
         }
 
-        $prefix = in_array($direction, ['W', 'S'], true) ? '-' : '';
+        [, $direction, $degrees, $minutes] = $matches;
+        $decimalDegrees = (int) $degrees + (float) $minutes / 60;
 
-        return number_format((float) ("$prefix$mainLocator." . implode('', $matches)), 5, '.', '');
+        if (in_array($direction, ['W', 'S'], true)) {
+            $decimalDegrees = -$decimalDegrees;
+        }
+
+        return number_format($decimalDegrees, 5, '.', '');
     }
 
     /**

@@ -1,73 +1,26 @@
 <template>
     <div class="space-y-4">
-        <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
-            <div class="grow text-gray-500">
-                <p>Searchable amateur radio contacts from my logbook.</p>
-                <p class="text-sm" v-text="lastImportSummary" />
-            </div>
-            <a @click.prevent="toggleHelp" class="btn-primary inline-block shrink-0 self-start sm:self-auto">
-                What's This?
-            </a>
+        <!-- Pulled up towards the page title, which the shared layout spaces for denser pages. -->
+        <div class="-mt-5">
+            <p class="text-lg leading-snug text-gray-900 sm:text-xl">
+                One of my hobbies is <a target="_blank" rel="noopener noreferrer" href="https://en.wikipedia.org/wiki/Amateur_radio" class="text-brand-700 underline hover:text-brand-900">Ham Radio</a>.
+            </p>
+            <p class="mt-1 max-w-prose text-base text-gray-600">
+                This logbook shows stations and parks I have contacted, with a map view for each contact.
+            </p>
+            <p v-if="lastImportSummary" class="mt-2 text-xs text-gray-500" v-text="lastImportSummary" />
         </div>
 
-        <p v-if="showHelp" class="p-2">
-            One of my hobbies is <a target="_blank" rel="noopener noreferrer" href="https://en.wikipedia.org/wiki/Amateur_radio" class="text-brand-700 underline hover:text-brand-900">Ham Radio</a>. This logbook shows stations and parks I have contacted, with a map view for each contact.
-        </p>
+        <QSOMapStats :stats="stats" />
 
-        <div class="border border-gray-200 bg-white p-3">
-            <div class="grid gap-3 lg:grid-cols-[minmax(16rem,1fr)_10rem_10rem_14rem_auto] lg:items-end">
-                <label class="block">
-                    <span class="block text-sm font-semibold text-gray-700">Search logbook</span>
-                    <input
-                        v-model.trim="searchTerm"
-                        type="search"
-                        class="form-control mt-1 w-full"
-                        placeholder="Callsign, grid, country, comments"
-                    />
-                </label>
+        <QSOMapFilters v-model="filters" :bands="bands" :modes="modes" />
 
-                <label class="block">
-                    <span class="block text-sm font-semibold text-gray-700">Band</span>
-                    <select class="form-control mt-1 w-full" v-model="currentBand">
-                        <option v-for="band in bandOptions" :value="band" :key="band" v-text="band" />
-                    </select>
-                </label>
-
-                <label class="block">
-                    <span class="block text-sm font-semibold text-gray-700">Mode</span>
-                    <select class="form-control mt-1 w-full" v-model="currentMode">
-                        <option v-for="mode in modeOptions" :value="mode" :key="mode" v-text="mode" />
-                    </select>
-                </label>
-
-                <label class="block">
-                    <span class="block text-sm font-semibold text-gray-700">Sort</span>
-                    <select class="form-control mt-1 w-full" v-model="currentSort">
-                        <option
-                            v-for="option in sortOptions"
-                            :value="option.value"
-                            :key="option.value"
-                            v-text="option.label"
-                        />
-                    </select>
-                </label>
-
-                <div class="text-sm lg:text-right">
-                    <button
-                        v-if="hasActiveFilters"
-                        type="button"
-                        class="text-brand-700 underline hover:text-brand-900"
-                        @click="clearFilters"
-                    >
-                        Reset view
-                    </button>
-                </div>
-            </div>
-        </div>
-
-        <div v-show="!loaded" class="text-gray-500">
+        <p v-if="mapStatus === 'loading'" role="status" class="text-gray-500">
             Please wait, map loading...
-        </div>
+        </p>
+        <p v-else-if="mapStatus === 'failed'" role="alert" class="text-red-700">
+            The map could not be loaded. You can still browse the contacts below, or reload the page to try again.
+        </p>
 
         <div class="space-y-4">
             <section id="qso-map-shell" class="min-w-0 border border-gray-200 bg-white">
@@ -77,394 +30,246 @@
                 </div>
                 <div id="map" ref="mapContainer" />
                 <div class="border-t border-gray-200 px-3 py-2">
-                    <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-gray-600">
-                        <span class="font-semibold text-gray-900">Legend</span>
-                        <span
-                            v-for="item in bandLegendItems"
-                            :key="item.label"
-                            class="inline-flex items-center gap-1.5"
-                        >
-                            <span
-                                class="legend-band-swatch"
-                                :style="{backgroundColor: item.color}"
-                                aria-hidden="true"
-                            />
-                            <span v-text="item.label" />
-                        </span>
-                        <span class="hidden h-4 border-l border-gray-300 sm:inline-block" aria-hidden="true" />
-                        <span
-                            v-for="item in modeLegendItems"
-                            :key="item.label"
-                            class="inline-flex items-center gap-1.5"
-                        >
-                            <span class="legend-mode-icon" aria-hidden="true">
-                                <img :src="item.url" alt="" />
-                            </span>
-                            <span v-text="item.label" />
-                        </span>
-                    </div>
+                    <QSOMapLegend :bands="legend.bands" :modes="legend.modes" />
                 </div>
             </section>
 
-            <section class="min-w-0 border border-gray-200 bg-white">
-                <div class="flex items-center justify-between border-b border-gray-200 px-3 py-2">
-                    <h2 class="text-base font-semibold text-gray-900">Logbook Contacts</h2>
-                    <span v-if="loadingQsos" class="text-sm text-gray-500">Loading...</span>
-                </div>
-
-                <div class="qso-table-scroll overflow-auto">
-                    <table class="min-w-full divide-y divide-gray-200 text-left text-sm">
-                        <thead class="sticky top-0 bg-gray-50 text-xs uppercase text-gray-500">
-                            <tr>
-                                <th scope="col" class="px-3 py-2 font-semibold">Date</th>
-                                <th scope="col" class="px-3 py-2 font-semibold">Station</th>
-                                <th scope="col" class="px-3 py-2 font-semibold">Band</th>
-                                <th scope="col" class="px-3 py-2 font-semibold">Mode</th>
-                                <th scope="col" class="px-3 py-2 font-semibold">Grid</th>
-                                <th scope="col" class="px-3 py-2 font-semibold">Distance</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-gray-100 bg-white">
-                            <tr
-                                v-for="(contact, index) in tableContacts"
-                                :id="contactRowId(contact)"
-                                :key="contactKey(contact, index)"
-                                :class="rowClass(contact)"
-                                class="cursor-pointer transition-colors hover:bg-brand-50"
-                                @click="selectContactFromTable(contact)"
-                                @mouseenter="highlightFeature(contact)"
-                                @mouseleave="clearHighlight"
-                            >
-                                <td class="whitespace-nowrap px-3 py-3">
-                                    <div class="text-gray-700" v-text="formatDate(contact.properties.qso_date)" />
-                                    <div class="text-xs text-gray-500" v-text="formatRelativeAge(contact.properties.age_days)" />
-                                </td>
-                                <td class="px-3 py-3">
-                                    <div class="font-semibold text-gray-900" v-text="contact.properties.to_callsign" />
-                                    <div class="text-xs text-gray-500" v-text="contact.properties.display_location || contact.properties.to_country" />
-                                    <div v-if="contact.properties.category === 'POTA'" class="mt-1 inline-block bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800">
-                                        POTA
-                                    </div>
-                                </td>
-                                <td class="whitespace-nowrap px-3 py-3 text-gray-700" v-text="contact.properties.band" />
-                                <td class="whitespace-nowrap px-3 py-3 text-gray-700" v-text="contact.properties.mode" />
-                                <td class="whitespace-nowrap px-3 py-3 text-gray-700" v-text="contact.properties.to_grid || '-'" />
-                                <td class="whitespace-nowrap px-3 py-3 text-gray-700">
-                                    <div class="flex items-center gap-2">
-                                        <span
-                                            v-if="hasBearing(contact.properties)"
-                                            class="inline-flex h-5 w-5 items-center justify-center rounded-full bg-gray-100 text-xs text-gray-700"
-                                            :title="formatBearingTitle(contact.properties)"
-                                        >
-                                            <span
-                                                class="direction-arrow"
-                                                :style="directionArrowStyle(contact.properties.bearing_degrees)"
-                                                aria-hidden="true"
-                                            >↑</span>
-                                            <span class="sr-only" v-text="formatBearingTitle(contact.properties)" />
-                                        </span>
-                                        <span
-                                            v-text="formatDistance(
-                                                contact.properties.distance,
-                                                contact.properties.bearing_cardinal,
-                                                contact.properties.distance_estimated
-                                            )"
-                                        />
-                                    </div>
-                                </td>
-                            </tr>
-                            <tr v-if="tableContacts.length === 0">
-                                <td colspan="6" class="px-3 py-6 text-center text-gray-500">
-                                    No contacts found.
-                                </td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-
-                <div class="border-t border-gray-200 px-3 py-2 text-right text-sm text-gray-600">
-                    <div class="font-semibold text-gray-900" v-text="resultSummary" />
-                    <div v-if="isResultLimited" class="text-xs text-gray-500">
-                        First <span v-text="resultMeta.limit" /> by <span v-text="currentSortLabel" />
-                    </div>
-                </div>
-            </section>
+            <QSOContactTable
+                :contacts="contacts.features"
+                :selected-id="selectedContactId"
+                :loading="loadingContacts"
+                :failed="contactsFailed"
+                :total="resultMeta.total"
+                :limit="resultMeta.limit"
+                :sort-label="sortLabel"
+                @select="selectFromTable"
+                @highlight="highlightContact"
+                @clear-highlight="highlightContact(null)"
+                @retry="loadContacts"
+            />
         </div>
     </div>
 </template>
 
 <script>
-import {markRaw} from 'vue';
 import axios from '../bootstrap';
-import {Map, Popup, setWorkerUrl} from 'maplibre-gl';
-import 'maplibre-gl/dist/maplibre-gl.css';
-import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
-import {isMapboxURL, transformMapboxUrl} from 'maplibregl-mapbox-request-transformer';
 import RelativeUTCTime from '../support/RelativeUTCTime';
-import {EMPTY_FEATURE_COLLECTION, selectedPath} from '../support/qso-map/geometry.mjs';
-import {
-    DEFAULT_BAND, DEFAULT_MODE, DEFAULT_SORT, CONTACT_LIMIT, SORT_OPTIONS,
-    BAND_LEGEND_ITEMS, MODE_LEGEND_ITEMS, contactId, contactKey, contactRowId,
-    formatDate, formatRelativeAge, formatDistance, hasBearing, directionArrowStyle, formatBearingTitle,
-} from '../support/qso-map/presentation.mjs';
-import {EMPTY_HIGHLIGHT_FILTER} from '../support/qso-map/style.mjs';
-import {createMapLifecycle} from '../support/qso-map/mapLifecycle.mjs';
-import {createGlobeRotation} from '../support/qso-map/globeRotation.mjs';
-import {createSelection} from '../support/qso-map/selection.mjs';
+import {contactId, contactRowId} from '../support/qso-map/contacts.mjs';
+import {CONTACT_LIMIT, contactsUrl, DEFAULT_FILTERS, sortLabel} from '../support/qso-map/filters.mjs';
+import {EMPTY_FEATURE_COLLECTION} from '../support/qso-map/geometry.mjs';
+import {createMap, createPopup} from '../support/qso-map/maplibre.js';
+import {OUTDOORS_THEME} from '../support/qso-map/themes.mjs';
+import {createQsoMap} from '../support/qso-map/qsoMap.mjs';
 import {createRequests} from '../support/qso-map/requests.mjs';
+import QSOContactTable from './qso-map/QSOContactTable.vue';
+import QSOMapFilters from './qso-map/QSOMapFilters.vue';
+import QSOMapLegend from './qso-map/QSOMapLegend.vue';
+import QSOMapStats from './qso-map/QSOMapStats.vue';
 
-setWorkerUrl(maplibreWorkerUrl);
+const SEARCH_DEBOUNCE_MS = 250;
 
+// Owns the page state (filters, results, selection) and passes it to the map
+// (support/qso-map/qsoMap.mjs) and to the filter, legend and table components.
 export default {
     name: 'QSOMapComponent',
-    props: ['mapboxKey', 'config', 'qth'],
+    components: {QSOContactTable, QSOMapFilters, QSOMapLegend, QSOMapStats},
+    props: {
+        mapboxKey: {type: String, default: ''},
+        // Initial view: {lat, lng, zoom}
+        config: {type: Object, required: true},
+        // Home station marker: {lat, lng, label}
+        qth: {type: Object, required: true},
+        // Headline numbers from LogbookStatsService::summary()
+        stats: {type: Object, required: true},
+        // {bands: [{label, color}], modes: [{label, icon}]}
+        legend: {type: Object, required: true},
+        // Carried over from the other version of the page.
+        initialFilters: {type: Object, default: () => ({})},
+        initialContactId: {type: String, default: null},
+    },
     data() {
         return {
-            loaded: false,
-            loadingQsos: false,
-            contacts: EMPTY_FEATURE_COLLECTION,
+            mapStatus: 'loading', // or 'ready', 'failed'
             bands: [],
             modes: [],
-            mapObject: null,
-            mapLifecycle: null,
-            rotation: null,
-            selection: null,
-            requests: null,
-            disposed: false,
-            currentMode: DEFAULT_MODE,
-            currentBand: DEFAULT_BAND,
-            currentSort: DEFAULT_SORT,
-            sortOptions: SORT_OPTIONS,
-            searchTerm: '',
-            resultMeta: {
-                total: 0,
-                returned: 0,
-                limit: CONTACT_LIMIT,
-                last_imported_at: null,
-            },
+            filters: {...DEFAULT_FILTERS, ...this.initialFilters},
+            contacts: EMPTY_FEATURE_COLLECTION,
+            resultMeta: {total: 0, limit: CONTACT_LIMIT, last_imported_at: null},
+            loadingContacts: false,
+            contactsFailed: false,
             selectedContactId: null,
             hoveredContactId: null,
-            showHelp: false,
-            searchTimeout: null,
         };
     },
+    computed: {
+        sortLabel() {
+            return sortLabel(this.filters.sort);
+        },
+        lastImportSummary() {
+            if (!this.resultMeta.last_imported_at) return '';
+            return RelativeUTCTime.format(this.resultMeta.last_imported_at);
+        },
+    },
+    watch: {
+        filters(current, previous) {
+            if (contactsUrl(current) === contactsUrl(previous)) return;
+            if (current.search !== previous.search) {
+                this.queueLoadContacts();
+            } else {
+                this.loadContacts();
+            }
+        },
+    },
+    created() {
+        // Not in data(): nothing renders from these.
+        this.mapTheme = OUTDOORS_THEME;
+        this.contactToRestore = this.initialContactId;
+        this.qsoMap = null;
+        this.requests = null;
+        this.searchTimeout = null;
+        this.disposed = false;
+    },
     mounted() {
-        this.requests = markRaw(createRequests({get: (url, options) => axios.get(url, options)}));
-        this.initMap();
-        this.requests.load('bands', '/api/radio/bands', data => { this.bands = data.filter(Boolean); });
-        this.requests.load('modes', '/api/radio/modes', data => { this.modes = data.filter(Boolean); });
+        this.requests = createRequests({get: (url, options) => axios.get(url, options)});
+        // The table must work even if the map cannot start (no WebGL, Mapbox down).
+        this.loadContacts();
+        this.requests.load('bands', '/api/radio/bands', {
+            onSuccess: data => { this.bands = data.filter(Boolean); },
+        });
+        this.requests.load('modes', '/api/radio/modes', {
+            onSuccess: data => { this.modes = data.filter(Boolean); },
+        });
+        try {
+            this.qsoMap = this.createMap();
+        } catch (error) {
+            console.error(error);
+            this.mapStatus = 'failed';
+            this.restoreContact();
+        }
     },
     beforeUnmount() {
         this.disposed = true;
         clearTimeout(this.searchTimeout);
-        this.requests?.dispose();
-        this.rotation?.dispose();
-        this.selection?.dispose();
-        this.mapLifecycle?.dispose();
-        this.mapObject = null;
+        this.requests.dispose();
+        this.qsoMap?.dispose();
+        this.qsoMap = null;
     },
     methods: {
-        contactId,
-        contactKey,
-        contactRowId,
-        formatDate,
-        formatRelativeAge,
-        formatDistance,
-        hasBearing,
-        directionArrowStyle,
-        formatBearingTitle,
-        initMap() {
-            const map = markRaw(new Map({
-                container: this.$refs.mapContainer,
-                center: [this.config.lng, this.config.lat],
-                zoom: this.config.zoom,
-                transformRequest: (url, resourceType) => isMapboxURL(url)
-                    ? transformMapboxUrl(url, resourceType, this.mapboxKey)
-                    : {url},
-            }));
-            this.mapObject = map;
-            this.rotation = markRaw(createGlobeRotation({
-                map, root: this.$el, hasSelection: () => this.selectedContactId !== null,
-            }));
-            this.selection = markRaw(createSelection({
-                map, getQth: () => this.qth, createPopup: () => new Popup({closeOnClick: false}),
-            }));
-            this.mapLifecycle = markRaw(createMapLifecycle({
-                map,
-                qth: this.qth,
-                onSelect: this.selectContact,
-                onDeselect: this.deselectContact,
+        createMap() {
+            return createQsoMap({
+                map: createMap({
+                    container: this.$refs.mapContainer,
+                    config: this.config,
+                    mapboxKey: this.mapboxKey,
+                }),
+                root: this.$el,
+                getQth: () => this.qth,
+                modeIcons: this.legend.modes.map(({icon}) => icon),
+                theme: this.mapTheme,
+                createPopup,
                 onReady: () => {
-                    this.loaded = true;
-                    this.updateMap();
-                    this.rotation.start();
-                    this.loadQsos();
+                    this.mapStatus = 'ready';
+                    // The contacts may have arrived first.
+                    this.drawContacts();
+                    this.restoreContact();
                 },
-            }));
+                onLoadError: () => {
+                    this.mapStatus = 'failed';
+                    this.restoreContact();
+                },
+                onSelect: this.selectFromMap,
+                onDeselect: this.deselectContact,
+            });
         },
-        loadQsos() {
-            if (this.disposed || !this.requests) return;
+        loadContacts() {
+            if (this.disposed) return;
             clearTimeout(this.searchTimeout);
-            this.loadingQsos = true;
-            this.requests.load('qsos', this.apiUrl, data => {
-                this.contacts = data ?? EMPTY_FEATURE_COLLECTION;
-                this.resultMeta = data?.meta ?? {
-                    total: this.qsoCount,
-                    returned: this.qsoCount,
-                    limit: CONTACT_LIMIT,
-                    last_imported_at: null,
-                };
-                this.clearMissingSelection();
-                this.updateMap();
-            }, () => { this.loadingQsos = false; });
+            this.loadingContacts = true;
+            this.requests.load('contacts', contactsUrl(this.filters), {
+                onSuccess: data => {
+                    this.contactsFailed = false;
+                    this.showContacts(data);
+                },
+                onFailure: () => {
+                    // Results for the previous filters would be misleading.
+                    this.contactsFailed = true;
+                    this.showContacts(null);
+                },
+                onSettled: () => { this.loadingContacts = false; },
+            });
         },
-        queueLoadQsos() {
+        queueLoadContacts() {
             clearTimeout(this.searchTimeout);
             // An old response must not overwrite results during the search debounce.
-            this.requests?.invalidate('qsos');
-            this.searchTimeout = setTimeout(() => this.loadQsos(), 250);
+            this.requests.invalidate('contacts');
+            this.searchTimeout = setTimeout(() => this.loadContacts(), SEARCH_DEBOUNCE_MS);
         },
-        updateMap() {
-            this.mapObject?.getSource?.('qsos')?.setData(this.contacts);
-            this.updateMapHighlight();
-            this.updateSelectedQsoPath();
+        showContacts(data) {
+            const features = data?.features ?? [];
+            this.contacts = {type: 'FeatureCollection', features};
+            this.resultMeta = data?.meta ?? {
+                total: features.length, limit: CONTACT_LIMIT, last_imported_at: null,
+            };
+            this.clearMissingContacts();
+            this.drawContacts();
+            this.restoreContact();
         },
-        selectContactFromTable(feature) {
-            this.selectContact(feature, {fly: true, scrollMap: true, animate: true});
+        // Selects the carried-over contact once both the contacts and map are there.
+        restoreContact() {
+            if (!this.contactToRestore || this.mapStatus === 'loading' || this.contacts.features.length === 0) return;
+            const contact = this.contacts.features.find(feature => contactId(feature) === this.contactToRestore);
+            this.contactToRestore = null;
+            if (contact) this.selectContact(contact, {fly: true, animate: true});
         },
-        selectContact(feature, options = {}) {
-            if (this.disposed) return;
-            this.rotation?.pause();
-            this.selectedContactId = contactId(feature);
-            this.updateMapHighlight();
-            this.updateSelectedQsoPath(feature);
-            if (options.scrollRow || options.scrollMap) {
-                this.$nextTick(() => {
-                    if (this.disposed || this.selectedContactId !== contactId(feature)) return;
-                    if (options.scrollRow) {
-                        document.getElementById(contactRowId(feature))?.scrollIntoView({
-                            block: 'nearest', behavior: 'smooth',
-                        });
-                    }
-                    if (options.scrollMap) {
-                        document.getElementById('qso-map-shell')?.scrollIntoView({
-                            block: 'start', behavior: 'smooth',
-                        });
-                    }
-                });
-            }
-            this.selection?.focus(feature, options);
+        drawContacts() {
+            this.qsoMap?.setContacts(this.contacts);
+            this.qsoMap?.highlight(this.hoveredContactId);
+        },
+        // Filtering can remove the selected or hovered contact from the results.
+        clearMissingContacts() {
+            const ids = new Set(this.contacts.features.map(contactId));
+            if (!ids.has(this.hoveredContactId)) this.hoveredContactId = null;
+            if (!ids.has(this.selectedContactId)) this.deselectContact();
+        },
+        selectFromTable(contact) {
+            this.selectContact(contact, {fly: true, animate: true});
+            this.scrollTo('qso-map-shell', 'start');
+        },
+        selectFromMap(contact, clickedLngLat) {
+            this.selectContact(contact, {popupLngLat: clickedLngLat, animate: true});
+            this.scrollTo(contactRowId(contact), 'nearest');
+        },
+        selectContact(contact, options) {
+            this.selectedContactId = contactId(contact);
+            this.qsoMap?.select(contact, options);
         },
         deselectContact() {
             if (this.selectedContactId === null) return;
             this.selectedContactId = null;
-            this.rotation?.pause();
-            this.selection?.clear();
-            this.updateSelectedQsoPath();
-            this.updateMapHighlight();
+            this.qsoMap?.deselect();
         },
-        updateSelectedQsoPath(feature = null) {
-            const selectedFeature = feature
-                ?? this.tableContacts.find(contact => contactId(contact) === this.selectedContactId);
-            this.mapObject?.getSource?.('selected-qso-path')?.setData(selectedPath(this.qth, selectedFeature));
+        highlightContact(contact) {
+            this.hoveredContactId = contact === null ? null : contactId(contact);
+            this.qsoMap?.highlight(this.hoveredContactId);
         },
-        highlightFeature(feature) {
-            this.hoveredContactId = contactId(feature);
-            this.updateMapHighlight();
-        },
-        clearHighlight() {
-            this.hoveredContactId = null;
-            this.updateMapHighlight();
-        },
-        updateMapHighlight() {
-            if (!this.mapObject?.getLayer?.('qso-highlight')) return;
-            const id = this.hoveredContactId || this.selectedContactId;
-            this.mapObject.setFilter('qso-highlight', id
-                ? ['==', ['to-string', ['get', 'id']], id]
-                : EMPTY_HIGHLIGHT_FILTER);
-        },
-        clearMissingSelection() {
-            if (this.hoveredContactId !== null
-                && !this.tableContacts.some(feature => contactId(feature) === this.hoveredContactId)) {
-                this.hoveredContactId = null;
-            }
-            if (this.selectedContactId !== null
-                && !this.tableContacts.some(feature => contactId(feature) === this.selectedContactId)) {
-                this.deselectContact();
-            }
-        },
-        rowClass(feature) {
-            return {
-                'bg-brand-100': contactId(feature) === this.selectedContactId,
-                'bg-white': contactId(feature) !== this.selectedContactId,
-            };
-        },
-        clearFilters() {
-            this.searchTerm = '';
-            this.currentBand = DEFAULT_BAND;
-            this.currentMode = DEFAULT_MODE;
-            this.currentSort = DEFAULT_SORT;
-        },
-        toggleHelp() {
-            this.showHelp = !this.showHelp;
-        },
-    },
-    watch: {
-        currentBand() { this.loadQsos(); },
-        currentMode() { this.loadQsos(); },
-        currentSort() { this.loadQsos(); },
-        searchTerm() { this.queueLoadQsos(); },
-    },
-    computed: {
-        apiUrl() {
-            const params = new URLSearchParams({limit: String(CONTACT_LIMIT)});
-            if (this.searchTerm !== '') params.set('search', this.searchTerm);
-            params.set('sort', this.currentSort);
-            return `/api/radio/qsos/band/${encodeURIComponent(this.currentBand)}/mode/${encodeURIComponent(this.currentMode)}?${params.toString()}`;
-        },
-        tableContacts() {
-            return this.contacts?.features ?? [];
-        },
-        qsoCount() {
-            return this.tableContacts.length;
-        },
-        resultSummary() {
-            const total = Number(this.resultMeta?.total ?? this.qsoCount);
-            return this.isResultLimited ? `Showing ${this.qsoCount} of ${total} contacts` : `${this.qsoCount} contacts`;
-        },
-        isResultLimited() {
-            return Number(this.resultMeta?.total ?? 0) > this.qsoCount;
-        },
-        currentSortLabel() {
-            return this.sortOptions.find(option => option.value === this.currentSort)?.label ?? 'Newest';
-        },
-        lastImportSummary() {
-            if (!this.resultMeta?.last_imported_at) return 'Import status unknown';
-            return RelativeUTCTime.format(this.resultMeta?.last_imported_at);
-        },
-        bandOptions() {
-            return ['All', ...this.bands];
-        },
-        modeOptions() {
-            return ['All', ...this.modes];
-        },
-        bandLegendItems() {
-            return BAND_LEGEND_ITEMS;
-        },
-        modeLegendItems() {
-            return MODE_LEGEND_ITEMS;
-        },
-        hasActiveFilters() {
-            return this.searchTerm !== ''
-                || this.currentBand !== DEFAULT_BAND
-                || this.currentMode !== DEFAULT_MODE
-                || this.currentSort !== DEFAULT_SORT;
+        scrollTo(elementId, block) {
+            const selectedId = this.selectedContactId;
+            this.$nextTick(() => {
+                if (this.disposed || this.selectedContactId !== selectedId) return;
+                document.getElementById(elementId)?.scrollIntoView({block, behavior: 'smooth'});
+            });
         },
     },
 };
 </script>
 
 <style>
+/* MapLibre's own close button is tiny and jammed into the corner. */
+.maplibregl-popup .maplibregl-popup-content { padding: 10px 12px; border-radius: 6px; }
+.maplibregl-popup-content > div > :first-child { padding-right: 24px; }
+.maplibregl-popup .maplibregl-popup-close-button { top: 4px; right: 4px; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; font-size: 20px; line-height: 1; color: #4b5563; border-radius: 4px; }
+.maplibregl-popup .maplibregl-popup-close-button:hover { color: #111827; background: #e5e7eb; }
+
 #map {
     height: 68vh;
     background-color: #030712;
@@ -476,46 +281,9 @@ export default {
     background-size: 173px 191px, 263px 277px, 337px 311px, 100% 100%;
 }
 
-.qso-table-scroll {
-    max-height: 54vh;
-}
-
-.direction-arrow {
-    display: inline-block;
-    line-height: 1;
-    transform-origin: center;
-}
-
-.legend-band-swatch {
-    display: inline-block;
-    width: 0.75rem;
-    height: 0.75rem;
-    border-radius: 9999px;
-}
-
-.legend-mode-icon {
-    display: inline-flex;
-    width: 1rem;
-    height: 1rem;
-    align-items: center;
-    justify-content: center;
-    border-radius: 9999px;
-    background-color: #111827;
-}
-
-.legend-mode-icon img {
-    width: 1rem;
-    height: 1rem;
-    display: block;
-}
-
 @media (max-width: 1279px) {
     #map {
         height: 58vh;
-    }
-
-    .qso-table-scroll {
-        max-height: 60vh;
     }
 }
 </style>

@@ -68,9 +68,7 @@ class LogbookGeoJsonService
     {
         $query = LogbookEntry::query()
             ->with(['callee', 'park'])
-            ->where('hidden_from_public', false)
-            ->whereNotNull('to_latitude')
-            ->whereNotNull('to_longitude');
+            ->onPublicMap();
 
         if (! $this->isAllFilter($band)) {
             $query->where('band', strtoupper($band));

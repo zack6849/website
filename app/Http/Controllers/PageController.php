@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Enums\LogbookBand;
+use App\Enums\LogbookModeGroup;
 use App\Services\HomeBackgroundService;
+use App\Services\Logbook\LogbookStatsService;
 use Illuminate\Contracts\Support\Renderable;
 
 class PageController extends Controller
@@ -41,7 +44,7 @@ class PageController extends Controller
         return view('pages.photography');
     }
 
-    public function radio(): Renderable
+    public function radio(LogbookStatsService $logbookStats): Renderable
     {
         $radioOrigin = [
             'lat' => (float) config('radio.origin.latitude'),
@@ -51,6 +54,12 @@ class PageController extends Controller
         return view('pages.radio-contact-map', [
             'mapConfig' => array_merge($radioOrigin, ['zoom' => 2.5]),
             'qth' => array_merge($radioOrigin, ['label' => 'Approx. QTH']),
+            'stats' => $logbookStats->summary(),
+            'breakdown' => $logbookStats->breakdown(),
+            'legend' => [
+                'bands' => LogbookBand::legend(),
+                'modes' => LogbookModeGroup::legend(),
+            ],
         ]);
     }
 }
