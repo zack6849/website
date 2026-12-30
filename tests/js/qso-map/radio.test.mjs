@@ -238,15 +238,27 @@ test('counter box has its own band and mode switches', async () => {
     const breakdown = [
         row('All', 'All', 2499, 96, {mode: 'SSB', distance: 7405, to_country: 'Namibia'}),
         row('All', 'FT8', 692, 80, {mode: 'FT8', distance: 11285, to_country: 'Australia'}),
+        row('All', 'SSB', 1551, 50, {mode: 'SSB', distance: 7405, to_country: 'Namibia'}),
         row('20M', 'All', 2300, 90), row('80M', 'All', 9, 2), row('80M', 'FT8', 9, 2),
     ];
     const at = (band, mode) => render({...RadioCounterBox, data: () => ({band, mode})}, {breakdown});
+    const tubes = html => html.match(/class="nixie-(tube|point)/g).join();
     const shows = (html, texts) => texts.forEach(text => assert.ok(html.includes(`>${text}<`), text));
 
     const initial = await render(RadioCounterBox, {breakdown});
-    shows(initial, ['2,499', '96', '7,405', 'Namibia', 'Farthest by SSB (mi)']);
-    assert.deepEqual([...initial.matchAll(/aria-label="(\w+)" aria-pressed/g)].map(match => match[1]), ['All', '80M', '20M', 'All', 'FT8']);
+    shows(initial, ['2,499', '96', '7,405', 'Namibia', 'Farthest by SSB (mi)', '11,285', 'Australia', 'Farthest by FT8 (mi)']);
+    assert.deepEqual([...initial.matchAll(/aria-label="(\w+)" aria-pressed/g)].map(match => match[1]), ['All', '80M', '20M', 'All', 'FT8', 'SSB']);
     shows(await at('All', 'FT8'), ['692', '80', '11,285', 'Australia', 'Farthest by FT8 (mi)']);
-    shows(await at('80M', 'FT8'), ['9', '2', 'Farthest (mi)']);
-    shows(await at('20M', 'FT8'), ['0', 'Farthest (mi)']);
+    shows(await at('80M', 'FT8'), ['9', '2']);
+    shows(await at('20M', 'FT8'), ['0']);
+    // Unused tubes go dark, so no selection changes the width of a display.
+    for (const [band, mode] of [['All', 'FT8'], ['80M', 'FT8'], ['20M', 'FT8']]) {
+        assert.equal(tubes(await at(band, mode)), tubes(initial));
+    }
+    const lit = html => html.match(/nixie-core/g).length;
+    assert.equal(lit(await at('80M', 'FT8')), '0,00902'.length, 'counts are zero-filled; missing records stay dark');
+    const leading = html => html.match(/is-leading[^>]*><dt[^>]*>([^<]+)/)[1];
+    assert.equal(leading(initial), 'Farthest by SSB (mi)');
+    assert.equal(leading(await at('All', 'FT8')), 'Farthest by FT8 (mi)');
+    assert.ok(!(await at('All', 'FT8')).includes('Namibia'), 'the other modes go dark');
 });

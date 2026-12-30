@@ -93,9 +93,7 @@ export default {
 <style>
 .radio-meter {
     padding: 6px;
-    background:
-        linear-gradient(115deg, #fff5 0 22%, #fff0 22.5%),
-        radial-gradient(ellipse at 50% 95%, #ffd98a, #ffb547 45%, #d9781c 100%);
+    background: radial-gradient(ellipse at 50% 95%, #ffd98a, #ffb547 45%, #d9781c 100%);
     border: 5px solid #11100f;
     border-radius: 6px;
     box-shadow: inset 0 0 16px #7a3500aa, 0 0 0 1px #77746a, 0 0 18px #ff9a2e2e;

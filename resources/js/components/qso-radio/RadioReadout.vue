@@ -93,9 +93,9 @@ export default {
 
 .radio-dial-row button {
     color: #ff5a3c;
-    background: linear-gradient(#4b4942, #2c2b27);
+    background: #3d3b35;
     border-radius: 4px;
-    box-shadow: 0 0 0 1px #000, inset 0 1px 0 #fff4;
+    box-shadow: 0 0 0 1px #000;
     cursor: pointer;
     touch-action: manipulation;
 }

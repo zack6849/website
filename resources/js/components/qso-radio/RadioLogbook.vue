@@ -26,8 +26,6 @@
 </template>
 
 <script>
-import '@fontsource/kalam/latin-400.css';
-import '@fontsource/kalam/latin-700.css';
 import {SORT_OPTIONS} from '../../support/qso-map/filters.mjs';
 import QSOContactTable from '../qso-map/QSOContactTable.vue';
 
@@ -57,12 +55,13 @@ export default {
 </script>
 
 <style>
-/* A printed form with handwritten entries. */
+/* A plain ruled ledger. */
 .radio-log {
-    --ink: #1d2f6f;
+    --ink: #26251f;
     --rule: #a9c4bd;
     --print: #3d5c50;
     position: relative;
+    font-family: Arial, Helvetica, sans-serif;
     color: var(--ink);
     background: #f8f1dc;
     border: 0;
@@ -81,9 +80,8 @@ export default {
 }
 
 .radio-log h2 {
-    font-size: 14px;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
+    font-size: 16px;
+    font-weight: 700;
     color: var(--print);
 }
 
@@ -91,17 +89,13 @@ export default {
     border-collapse: collapse;
 }
 
-/* A line to write the search on, and the chosen order circled in pen. */
 .log-controls {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 12px 36px;
     padding: 12px 12px 14px;
     border-bottom: 1px solid var(--print);
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+    font-size: 13px;
     color: var(--print);
 }
 
@@ -109,13 +103,12 @@ export default {
     display: block;
     width: 100%;
     height: 40px;
-    padding: 4px 2px 0;
-    font: 19px Kalam, cursive;
-    letter-spacing: 0;
+    padding: 0 2px;
+    font-size: 16px;
     color: var(--ink);
     background: none;
     border: 0;
-    border-bottom: 1.5px solid var(--print);
+    border-bottom: 1px solid var(--print);
     border-radius: 0;
 }
 
@@ -127,33 +120,30 @@ export default {
 .log-controls input:focus {
     outline: 0;
     border-bottom-color: var(--ink);
-    box-shadow: 0 1.5px 0 var(--ink);
+    box-shadow: 0 1px 0 var(--ink);
 }
 
 .log-sorts {
     display: flex;
     flex-wrap: wrap;
-    gap: 0 4px;
-    margin-left: -12px;
+    gap: 0 20px;
 }
 
 .log-sorts button {
     min-height: 40px;
-    padding: 4px 13px 0;
-    font: 17px Kalam, cursive;
-    letter-spacing: 0;
+    font-size: 14px;
     color: var(--ink);
-    border: 2px solid #0000;
-    border-radius: 55% 45% 50% 50% / 60% 50% 55% 45%;
+    text-underline-offset: 5px;
     cursor: pointer;
 }
 
 .log-sorts button:hover {
-    background: #fff8;
+    text-decoration: underline;
 }
 
 .log-sorts button[aria-pressed="true"] {
-    border-color: #b3341f;
+    font-weight: 700;
+    text-decoration: underline 2px;
 }
 
 .log-sorts button:focus-visible {
@@ -161,7 +151,7 @@ export default {
     outline-offset: 1px;
 }
 
-/* Above the stamps, which would otherwise scroll over it. */
+/* Above the bearing arrows, which would otherwise scroll over it. */
 .radio-log thead {
     z-index: 1;
     background: #ece5c9;
@@ -169,8 +159,8 @@ export default {
 }
 
 .radio-log th {
-    font-size: 11px;
-    letter-spacing: 0.08em;
+    font-size: 13px;
+    text-transform: none;
     color: var(--print);
 }
 
@@ -199,20 +189,19 @@ export default {
 }
 
 .radio-log tbody tr:has([aria-pressed="true"]) {
-    background: linear-gradient(100deg, #ffe95c00, #ffe95cc0 1.5% 98%, #ffe95c00);
+    background: #f3e3a0;
 }
 
 .radio-log td {
     padding-block: 7px;
-    font-family: Kalam, cursive;
-    font-size: 17px;
-    line-height: 1.3;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.4;
     color: var(--ink);
 }
 
 .radio-log .qso-comments {
     min-width: 130px;
-    font-size: 15px;
     overflow-wrap: anywhere;
 }
 
@@ -222,31 +211,26 @@ export default {
 }
 
 .radio-log td .text-xs {
-    font-size: 14px;
+    font-size: 12px;
 }
 
 .radio-log td button {
-    font-size: 19px;
+    font-size: 15px;
     font-weight: 700;
     color: inherit;
 }
 
-/* Parks get a rubber stamp. */
 .radio-log td .bg-emerald-100 {
-    padding: 0 6px;
-    font: 700 11px/1.5 var(--font-sans, sans-serif);
-    letter-spacing: 0.1em;
-    color: #a5321f;
+    margin-top: 0;
+    padding: 0;
+    color: #9c3322;
     background: none;
-    border: 2px solid;
-    border-radius: 3px;
-    transform: rotate(-4deg);
 }
 
 .radio-log td [title^="Bearing"] {
     color: inherit;
     background: none;
-    border: 1.5px solid;
+    border: 1px solid;
 }
 
 @media (max-width: 899px) {

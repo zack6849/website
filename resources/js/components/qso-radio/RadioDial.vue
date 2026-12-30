@@ -123,9 +123,7 @@ export default {
     height: 48px;
     padding: 0 26px;
     color: #1a1206;
-    background:
-        linear-gradient(#fff4, #fff0 35%),
-        radial-gradient(ellipse at 50% 100%, #ffd98a, #ffb547 55%, #d9781c);
+    background: radial-gradient(ellipse at 50% 100%, #ffd98a, #ffb547 55%, #d9781c);
     border-radius: 3px;
     box-shadow: inset 0 0 12px #7a3500aa, 0 0 14px #ff9a2e33;
     cursor: pointer;

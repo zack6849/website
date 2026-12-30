@@ -2,7 +2,7 @@
     <div class="isolate space-y-5">
         <QSOPageIntro :last-imported-at="resultMeta.last_imported_at" />
 
-        <div>
+        <div class="radio-desk">
             <RadioCounterBox :breakdown="breakdown" />
             <section id="qso-map-shell" class="radio-case radio" aria-label="Radio">
                 <div class="radio-face">
@@ -202,15 +202,22 @@ export default {
 </script>
 
 <style>
-/* Case: brushed aluminium. */
+/* With room to spare, the scoreboard stands to the right of the radio instead of on top. */
+@media (min-width: 1280px) {
+    .radio-desk {
+        display: grid;
+        grid-template-columns: minmax(0, 3fr) minmax(350px, 1fr);
+        gap: 20px;
+    }
+}
+
+/* Case: matte aluminium. */
 .radio-case {
     position: relative;
     padding: 11px;
     border-radius: 12px;
-    background:
-        repeating-linear-gradient(90deg, #fff1 0 1px, #0000 1px 3px),
-        linear-gradient(#e4e2da, #b3b0a6 12%, #a19e94 85%, #6f6c64);
-    box-shadow: inset 0 1px 0 #fff, inset 0 -2px 2px #0006, 0 18px 30px -14px #000a;
+    background: #aba89e;
+    box-shadow: inset 0 0 0 1px #7d7a6f, 0 18px 30px -14px #000a;
 }
 
 /* Charcoal wrinkle paint. */
@@ -243,7 +250,7 @@ export default {
     position: absolute;
     inset: 7px;
     pointer-events: none;
-    --screw: radial-gradient(circle at 40% 35%, #e9e7df, #8d8a80 5px, #1b1a17 6px, #0000 6.5px);
+    --screw: radial-gradient(circle, #8d8a80 5px, #1b1a17 5.5px 6px, #0000 6.5px);
     background: var(--screw) 0 0, var(--screw) 100% 0, var(--screw) 0 100%, var(--screw) 100% 100%;
     background-size: 14px 14px;
     background-repeat: no-repeat;
@@ -292,7 +299,7 @@ export default {
     padding: 12px 12px 8px;
     background: #11100f;
     border-radius: 10px;
-    box-shadow: inset 0 3px 10px #000, 0 1px 0 #ffffff2e, 0 0 0 1px #24231f;
+    box-shadow: inset 0 3px 10px #000, 0 0 0 1px #24231f;
 }
 
 .radio-scope p {

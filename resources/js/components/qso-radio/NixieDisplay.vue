@@ -1,10 +1,10 @@
 <template>
     <span class="nixie" :style="{'--tubes': value.length}">
-        <span class="sr-only" v-text="value.trim()" />
+        <span class="sr-only" v-text="spoken" />
         <span
             v-for="(character, index) in shown"
             :key="index"
-            :class="isTube(character) ? 'nixie-tube' : 'nixie-point'"
+            :class="[isTube(character) ? 'nixie-tube' : 'nixie-point', {'is-off': !shapeOf(character)}]"
             aria-hidden="true"
         >
             <svg :viewBox="isTube(character) ? '0 0 40 70' : '0 0 10 70'">
@@ -54,6 +54,10 @@ export default {
         return {shown: [...this.value]};
     },
     computed: {
+        // Without the padding: blanks, or a counter's leading zeros.
+        spoken() {
+            return this.value.trim().replace(/^[0,]+(?=\d)/, '');
+        },
         unlitShapes() {
             return this.letters ? UNLIT_LETTER : UNLIT_DIGIT;
         },
@@ -118,15 +122,18 @@ export default {
             // Switching digits loads the supply, so the whole display dips.
             this.sag?.cancel();
             this.sag = this.pulse(this.$el, SAG, SAG_MS);
+            const characters = [...this.value];
+            const flickering = characters
+                .map((character, index) => index)
+                .filter(index => this.isTube(characters[index]) && this.shapeOf(characters[index]))
+                .slice(-FLICKERING_TUBES);
             let frame = 0;
             this.timer = setInterval(() => {
                 frame += 1;
                 const settled = frame >= FLICKER_FRAMES;
-                this.shown = [...this.value].map((character, index) => {
-                    const steady = settled || !this.isTube(character)
-                        || index < this.value.length - FLICKERING_TUBES;
-                    return steady ? character : this.scramble();
-                });
+                this.shown = characters.map((character, index) => (
+                    settled || !flickering.includes(index) ? character : this.scramble()
+                ));
                 if (settled) clearInterval(this.timer);
             }, FLICKER_MS);
         },
@@ -147,7 +154,6 @@ export default {
 }
 
 .nixie-tube {
-    position: relative;
     padding: 0.17em 0.13em;
     border-radius: 0.24em 0.24em 0.08em 0.08em;
     background:
@@ -156,18 +162,12 @@ export default {
         radial-gradient(ellipse at 50% 48%, #ff5a0aa6, #c22c0466 55%, #5a100222 85%);
 }
 
-.nixie-tube + .nixie-tube {
-    margin-left: 0.05em;
+.nixie-tube.is-off {
+    background: #1c0602b3;
 }
 
-/* Glass: a bright edge either side and a highlight down the left. */
-.nixie-tube::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    background: linear-gradient(90deg, #ffb27a4d, #fff0 9% 14%, #ffd9b838 18% 22%, #fff0 27% 90%, #ffb27a40);
-    box-shadow: inset 0 0.06em 0.05em #ffc9a033;
+.nixie-tube + .nixie-tube {
+    margin-left: 0.05em;
 }
 
 .nixie-point {

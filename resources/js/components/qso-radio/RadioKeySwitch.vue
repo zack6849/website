@@ -46,7 +46,6 @@ export default {
     padding: 3px;
     background: #000;
     border-radius: 4px;
-    box-shadow: 0 1px 0 #ffffff26;
 }
 
 .radio-keys button {
@@ -57,9 +56,9 @@ export default {
     font-size: 13px;
     font-weight: 700;
     color: #2b2414;
-    background: linear-gradient(#fbf6e6, #e9e1c9 55%, #cfc6ab);
+    background: #e9e1c9;
     border-radius: 2px;
-    box-shadow: inset 0 1px 0 #fff, inset 0 -3px 0 #a89f84;
+    box-shadow: inset 0 -3px 0 #a89f84;
     cursor: pointer;
     touch-action: manipulation;
 }

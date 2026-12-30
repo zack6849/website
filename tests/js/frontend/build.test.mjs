@@ -31,12 +31,8 @@ test('production graph defers MapLibre JS, CSS, and worker to the radio island',
     const mapCss = await readFile(new URL(`public/build/${map.css[0]}`, root), 'utf8');
     assert.match(mapCss, /\.maplibregl-/);
     const assets = await readdir(new URL('public/build/assets/', root));
-    // The paper logbook's handwriting is the only font shipped, and only with that page.
-    const fonts = assets.filter(name => /materialdesignicons|\.woff2?$|\.ttf$|\.eot$/.test(name));
-    assert.deepEqual(fonts.filter(name => !/^kalam-latin-(400|700)-normal-/.test(name)), []);
-    const fontOwners = Object.keys(manifest)
-        .filter(key => (manifest[key].assets ?? []).some(asset => /kalam/.test(asset)));
-    assert.deepEqual(fontOwners, ['resources/js/components/QSORadioComponent.vue']);
+    // Pages use system fonts and the hosted Nunito, so the build ships none.
+    assert.deepEqual(assets.filter(name => /materialdesignicons|\.woff2?$|\.ttf$|\.eot$/.test(name)), []);
 });
 
 test('banner CSS leaves public image resolution to HomeBanner, not Vite', async () => {
