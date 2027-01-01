@@ -21,6 +21,7 @@
 </template>
 
 <script>
+import {prefersReducedMotion} from '../../support/qso-radio/motion.mjs';
 import {DIGIT_SHAPES, letterShape, UNLIT_DIGIT, UNLIT_LETTER} from '../../support/qso-radio/tubeShapes.mjs';
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
@@ -42,7 +43,7 @@ const SAG_MS = 300;
 const STEADY_MIN_MS = 6000;
 const STEADY_MAX_MS = 30000;
 
-// Nixie tubes behind an orange filter. Supports 0-9, commas, points, and spaces for unlit tubes.
+// Nixie tubes in a dark window. Supports 0-9, commas, points, and spaces for unlit tubes.
 // With `letters`, uses segmented tubes that can spell words instead.
 export default {
     name: 'NixieDisplay',
@@ -66,7 +67,7 @@ export default {
         value() { this.flicker(); },
     },
     mounted() {
-        if (this.isStill()) return;
+        if (prefersReducedMotion()) return;
         for (const tube of this.litTubes()) {
             this.pulse(tube, STRIKE, STRIKE_MS, Math.random() * STRIKE_SPREAD_MS);
         }
@@ -88,9 +89,6 @@ export default {
             const choices = this.letters ? ALPHABET : '0123456789';
             return choices[Math.floor(Math.random() * choices.length)];
         },
-        isStill() {
-            return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        },
         litTubes() {
             return [...this.$el.querySelectorAll('.nixie-tube:has(.nixie-core)')];
         },
@@ -103,7 +101,7 @@ export default {
             this.faultTimer = setTimeout(() => {
                 const tubes = this.litTubes();
                 const tube = tubes[Math.floor(Math.random() * tubes.length)];
-                if (tube && !document.hidden && !this.isStill()) {
+                if (tube && !document.hidden && !prefersReducedMotion()) {
                     if (Math.random() < 0.6) {
                         this.pulse(tube, STUTTER, STUTTER_MS);
                     } else {
@@ -115,7 +113,7 @@ export default {
         },
         flicker() {
             clearInterval(this.timer);
-            if (this.isStill()) {
+            if (prefersReducedMotion()) {
                 this.shown = [...this.value];
                 return;
             }
@@ -148,22 +146,22 @@ export default {
     padding: 0.12em 0.2em;
     font-size: 2.75rem;
     line-height: 1;
-    background: linear-gradient(#3a0a02, #6b1503 45%, #4a0d02);
+    background: #140705;
     border-radius: 3px;
-    box-shadow: inset 0 0 0.35em #140200, inset 0 2px 5px #000, 0 0 0 2px #0b0a09;
+    box-shadow: inset 0 2px 5px #000, 0 0 0 2px #0b0a09, 0 0 0 3px var(--trim);
 }
 
+/* The faint sides of each glass envelope, and a little light on the gas inside. */
 .nixie-tube {
     padding: 0.17em 0.13em;
+    border: solid #ff9a5a1f;
+    border-width: 0 1px;
     border-radius: 0.24em 0.24em 0.08em 0.08em;
-    background:
-        repeating-linear-gradient(60deg, #0002 0 1px, #0000 1px 4px),
-        repeating-linear-gradient(-60deg, #0002 0 1px, #0000 1px 4px),
-        radial-gradient(ellipse at 50% 48%, #ff5a0aa6, #c22c0466 55%, #5a100222 85%);
+    background: radial-gradient(ellipse at 50% 50%, #ff5a0a38, #ff5a0a00 72%);
 }
 
 .nixie-tube.is-off {
-    background: #1c0602b3;
+    background: none;
 }
 
 .nixie-tube + .nixie-tube {
@@ -189,15 +187,15 @@ export default {
 }
 
 .nixie-unlit {
-    stroke: #2a0701;
-    stroke-width: 1.2;
-    opacity: 0.45;
+    stroke: #7a3a22;
+    stroke-width: 1;
+    opacity: 0.22;
 }
 
 .nixie-glow {
     stroke: #ff7a1a;
-    stroke-width: 6;
-    filter: drop-shadow(0 0 4px #ff7a00) drop-shadow(0 0 11px #ff5a00);
+    stroke-width: 5;
+    filter: drop-shadow(0 0 0.07em #ff7a00) drop-shadow(0 0 0.2em #ff5a00);
 }
 
 .nixie-core {

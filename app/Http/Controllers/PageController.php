@@ -7,6 +7,7 @@ namespace App\Http\Controllers;
 use App\Enums\LogbookBand;
 use App\Enums\LogbookModeGroup;
 use App\Services\HomeBackgroundService;
+use App\Services\Logbook\LogbookCache;
 use App\Services\Logbook\LogbookStatsService;
 use Illuminate\Contracts\Support\Renderable;
 
@@ -44,7 +45,7 @@ class PageController extends Controller
         return view('pages.photography');
     }
 
-    public function radio(LogbookStatsService $logbookStats): Renderable
+    public function radio(LogbookStatsService $logbookStats, LogbookCache $logbookCache): Renderable
     {
         $radioOrigin = [
             'lat' => (float) config('radio.origin.latitude'),
@@ -56,6 +57,7 @@ class PageController extends Controller
             'qth' => array_merge($radioOrigin, ['label' => 'Approx. QTH']),
             'stats' => $logbookStats->summary(),
             'breakdown' => $logbookStats->breakdown(),
+            'lastImportedAt' => $logbookCache->lastImportedAtIso(),
             'legend' => [
                 'bands' => LogbookBand::legend(),
                 'modes' => LogbookModeGroup::legend(),

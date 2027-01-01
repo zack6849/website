@@ -6,6 +6,7 @@
                 v-for="option in options"
                 :key="option"
                 type="button"
+                class="radio-cap"
                 :aria-label="option"
                 :aria-pressed="option === modelValue"
                 @click="$emit('update:modelValue', option)"
@@ -53,14 +54,8 @@ export default {
     min-width: 0;
     height: 38px;
     padding: 0 9px;
-    font-size: 13px;
-    font-weight: 700;
-    color: #2b2414;
-    background: #e9e1c9;
-    border-radius: 2px;
-    box-shadow: inset 0 -3px 0 #a89f84;
-    cursor: pointer;
-    touch-action: manipulation;
+    font-size: 14px;
+    font-weight: 500;
 }
 
 .radio-keys button[aria-pressed="true"] {

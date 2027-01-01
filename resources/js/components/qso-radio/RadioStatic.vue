@@ -1,8 +1,12 @@
 <template>
-    <canvas ref="noise" class="radio-static" :class="{'is-strong': strong}" width="320" height="180" aria-hidden="true" />
+    <canvas ref="noise" class="radio-static" :class="{'is-strong': strong}" :width="width" :height="height" aria-hidden="true" />
 </template>
 
 <script>
+import {prefersReducedMotion} from '../../support/qso-radio/motion.mjs';
+
+// Coarse, like the lines of a real picture.
+const SIZE = {width: 320, height: 180};
 const FRAME_MS = 50;
 const BURST_MS = 500;
 // Matches the transition below.
@@ -19,6 +23,9 @@ export default {
         // What is tuned in. A change of it causes a burst.
         signal: {type: String, default: null},
     },
+    data() {
+        return SIZE;
+    },
     watch: {
         signal(signal, previous) {
             if (previous !== null) this.burst();
@@ -27,7 +34,7 @@ export default {
     },
     mounted() {
         this.context = this.$refs.noise.getContext('2d');
-        this.image = this.context.createImageData(320, 180);
+        this.image = this.context.createImageData(SIZE.width, SIZE.height);
         this.pixels = new Uint32Array(this.image.data.buffer);
         this.drawnAt = 0;
         this.frame = null;
@@ -37,12 +44,9 @@ export default {
         cancelAnimationFrame(this.frame);
     },
     methods: {
-        isStill() {
-            return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        },
         // Keeps drawing for this long, and for as long as there is no picture.
         run(milliseconds = 0) {
-            if (this.isStill()) return;
+            if (prefersReducedMotion()) return;
             this.until = performance.now() + milliseconds;
             this.frame ??= requestAnimationFrame(this.tick);
         },
@@ -51,8 +55,8 @@ export default {
                 this.drawnAt = now;
                 this.draw();
             }
-            const goesOn = this.strong || now < this.until;
-            this.frame = goesOn ? requestAnimationFrame(this.tick) : null;
+            const isShowing = this.strong || now < this.until;
+            this.frame = isShowing ? requestAnimationFrame(this.tick) : null;
         },
         draw() {
             for (let index = 0; index < this.pixels.length; index += 1) {
@@ -62,7 +66,7 @@ export default {
             this.context.putImageData(this.image, 0, 0);
         },
         burst() {
-            if (this.isStill()) return;
+            if (prefersReducedMotion()) return;
             this.fade?.cancel();
             this.fade = this.$refs.noise.animate({opacity: [0.6, 0.45, 0]}, {duration: BURST_MS, easing: 'ease-out'});
             this.run(BURST_MS);

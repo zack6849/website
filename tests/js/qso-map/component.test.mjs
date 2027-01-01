@@ -74,7 +74,7 @@ function fixture(t, {autoImages = true, props = {}} = {}) {
         mapboxKey: 'test-key', config: {lng: -75, lat: 40, zoom: 2.5},
         qth: {lng: -75, lat: 40},
         legend: {bands: [], modes: ['phone', 'digital', 'sstv', 'other'].map(name => ({icon: `mode-${name}`}))},
-        $el: new Events(), $refs: {mapContainer: {}},
+        $refs: {mapContainer: new Events()},
         $nextTick: callback => Promise.resolve().then(callback),
     });
     for (const [key, method] of Object.entries(options.methods)) component[key] = method.bind(component);
@@ -171,7 +171,7 @@ test('component coordinates map setup, hover, selection, result updates and tear
     assert.equal(map.removed, true);
     assert.equal(map.listenerCount(), 0);
     assert.equal(f.frames.size, 0);
-    assert.equal(f.browser.listenerCount() + component.$el.listenerCount(), 0);
+    assert.equal(f.browser.listenerCount() + component.$refs.mapContainer.listenerCount(), 0);
 });
 
 test('unmount during icon initialization prevents setup and every pending AJAX callback', async t => {

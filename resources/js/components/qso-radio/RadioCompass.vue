@@ -2,24 +2,24 @@
     <svg class="radio-gauge radio-compass" viewBox="0 0 200 200" role="img" :aria-label="label">
         <defs>
             <radialGradient id="radio-compass-face" cy="0.85" r="0.95">
-                <stop offset="0" stop-color="#ffd98a" /><stop offset="0.5" stop-color="#ffb547" /><stop offset="1" stop-color="#d9781c" />
+                <stop offset="0" stop-color="#f3dfae" /><stop offset="0.5" stop-color="#ecd29a" /><stop offset="1" stop-color="#d8a95c" />
             </radialGradient>
         </defs>
         <circle cx="100" cy="100" r="99" fill="#24231f" />
         <circle cx="100" cy="100" r="92" fill="url(#radio-compass-face)" stroke="#11100f" stroke-width="3" />
         <path :d="rosePath" opacity="0.14" />
-        <circle cx="100" cy="100" r="72" fill="none" stroke="currentColor" />
+        <circle cx="100" cy="100" r="69" fill="none" stroke="currentColor" />
         <path v-for="ticks in ticks" :key="ticks.width" :d="ticks.path" stroke="currentColor" :stroke-width="ticks.width" />
-        <text v-for="mark in degreeMarks" :key="mark.label" class="radio-compass-degrees" :x="mark.x" :y="mark.y + 3.5" font-size="10" font-weight="600" text-anchor="middle" v-text="mark.label" />
-        <text v-for="point in points" :key="point.label" :x="point.x" :y="point.y + point.size * 0.36" :font-size="point.size" font-weight="700" text-anchor="middle" v-text="point.label" />
+        <text v-for="mark in degreeMarks" :key="mark.label" class="radio-compass-degrees" :x="mark.x" :y="mark.y + 4" font-size="11.5" font-weight="500" text-anchor="middle" v-text="mark.label" />
+        <text v-for="point in points" :key="point.label" :x="point.x" :y="point.y + point.size * 0.36" :font-size="point.size" font-weight="500" text-anchor="middle" v-text="point.label" />
         <g v-if="hasBearing" class="radio-needle" :style="{transform: `rotate(${heading}deg)`, transformOrigin: '100px 100px'}">
             <path d="M103 32L107 103H99Z" fill="#7a350055" />
             <path d="M100 29L103.5 100H96.5Z" fill="#b3200e" />
-            <path d="M96.5 100H103.5L102 128H98Z" fill="#1a1206" />
-            <circle cx="100" cy="132" r="5" fill="none" stroke="#1a1206" stroke-width="3" />
+            <path d="M96.5 100H103.5L102 128H98Z" fill="currentColor" />
+            <circle cx="100" cy="132" r="5" fill="none" stroke="currentColor" stroke-width="3" />
         </g>
-        <circle cx="100" cy="100" r="9" fill="#a19e94" stroke="#1a1206" />
-        <path d="M95.5 102.5L104.5 97.5" stroke="#1a1206" stroke-width="1.6" />
+        <circle cx="100" cy="100" r="9" fill="#a19e94" stroke="currentColor" />
+        <path d="M95.5 102.5L104.5 97.5" stroke="currentColor" stroke-width="1.6" />
     </svg>
 </template>
 
@@ -28,7 +28,7 @@ import {formatBearingTitle, hasBearing} from '../../support/qso-map/contacts.mjs
 import {pointOnDial, shortestTurn, tickPath} from '../../support/qso-radio/angles.mjs';
 
 const CENTER = [100, 100];
-const SCALE_RADIUS = 72;
+const SCALE_RADIUS = 69;
 
 function anglesEvery(step) {
     return Array.from({length: 360 / step}, (_, index) => index * step);
@@ -47,10 +47,8 @@ function markAt(label, radius, angle) {
 // Laid out like an antenna rotator's indicator: a tick every 5 degrees, numbered
 // around the outside every 30, with the compass points inside.
 const TICKS = [ticksEvery(5, 4, 0.8), ticksEvery(10, 7, 1.2), ticksEvery(30, 11, 2.4)];
-const DEGREE_MARKS = anglesEvery(30).map(angle => markAt(angle, 81, angle));
-const POINTS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'].map((label, index) => (
-    {...markAt(label, 50, index * 45), size: label.length === 1 ? 17 : 9}
-));
+const DEGREE_MARKS = anglesEvery(30).map(angle => markAt(angle, 80, angle));
+const POINTS = ['N', 'E', 'S', 'W'].map((label, index) => ({...markAt(label, 47, index * 90), size: 19}));
 // A star with long arms to the four main points, shorter ones between, and notches.
 const ROSE_RADII = [39, 11, 26, 11];
 const ROSE_PATH = `M${anglesEvery(22.5)

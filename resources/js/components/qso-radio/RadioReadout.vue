@@ -11,7 +11,7 @@
         <div class="radio-lcd">
             <div class="radio-lcd-station">
                 <RadioSegmentText class="radio-lcd-callsign" :text="contact.to_callsign ?? 'No signal'" />
-                <RadioSegmentText :text="signal" :cells="8" />
+                <RadioSegmentText :text="bandAndMode" :cells="8" />
             </div>
             <RadioSegmentText :text="place" />
             <RadioSegmentText :text="date" />
@@ -21,7 +21,7 @@
             <div class="radio-lcd"><RadioSegmentText :text="position" :cells="7" /></div>
         </div>
         <div class="radio-dial-row">
-            <button type="button" aria-label="Previous contact" :aria-disabled="index <= 0" @click="$emit('turn', -1)">
+            <button type="button" class="radio-cap" aria-label="Previous contact" :aria-disabled="index <= 0" @click="$emit('turn', -1)">
                 <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M14 3L4 10L14 17Z" fill="currentColor" /></svg>
             </button>
             <RadioDial
@@ -34,7 +34,7 @@
                 @turn="(...turn) => $emit('turn', ...turn)"
                 @tune="$emit('tune', $event)"
             />
-            <button type="button" aria-label="Next contact" :aria-disabled="index >= count - 1" @click="$emit('turn', 1)">
+            <button type="button" class="radio-cap" aria-label="Next contact" :aria-disabled="index >= count - 1" @click="$emit('turn', 1)">
                 <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 3L16 10L6 17Z" fill="currentColor" /></svg>
             </button>
         </div>
@@ -66,7 +66,8 @@ export default {
         count: {type: Number, default: 0},
         tuningText: {type: String, default: ''},
     },
-    // turn: contacts to move by, or with a second argument of true, frequencies. tune: the index of the station picked on the dial.
+    // turn: how many contacts to move by, or with a second argument of true, frequencies.
+    // tune: the index of the station picked on the dial.
     emits: ['turn', 'tune'],
     computed: {
         frequency() {
@@ -76,7 +77,7 @@ export default {
         place() {
             return segmentText(this.contact.display_location) || this.contact.to_country || '';
         },
-        signal() {
+        bandAndMode() {
             return [this.contact.band, this.contact.mode].filter(Boolean).join(' ');
         },
         // Where the contact comes among those on the same frequency.
@@ -118,27 +119,18 @@ export default {
     gap: 10px;
 }
 
-.radio-dial-row button {
-    color: #ff5a3c;
-    background: #3d3b35;
-    border-radius: 4px;
-    box-shadow: 0 0 0 1px #000;
-    cursor: pointer;
-    touch-action: manipulation;
-}
-
 .radio-dial-row button svg {
     width: 18px;
     margin: auto;
 }
 
 .radio-dial-row button:active {
-    background: #2c2b27;
-    box-shadow: 0 0 0 1px #000, inset 0 2px 5px #000a;
+    background: #d6cdb2;
+    box-shadow: inset 0 3px 4px #0005;
 }
 
 .radio-dial-row button[aria-disabled="true"] {
-    color: #8a867a;
+    color: #a89f84;
     cursor: default;
 }
 
@@ -149,45 +141,6 @@ export default {
 .radio-lamps {
     display: grid;
     gap: 10px;
-}
-
-.radio-lamp {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: #a5a297;
-}
-
-.radio-lamp::before {
-    content: "";
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    background: #16381c;
-    box-shadow: inset 0 1px 2px #000, 0 0 0 1px #55534a;
-    transition: background 0.35s, box-shadow 0.35s;
-}
-
-.radio-lamp-red::before {
-    background: #47120c;
-}
-
-.radio-lamp.is-lit {
-    color: #fff;
-}
-
-.radio-lamp.is-lit::before {
-    background: #7dff8a;
-    box-shadow: 0 0 9px #3dff55, 0 0 0 1px #55534a;
-}
-
-.radio-lamp-red.is-lit::before {
-    background: #ff6a55;
-    box-shadow: 0 0 9px #ff3019, 0 0 0 1px #55534a;
 }
 
 .radio-lcd {
@@ -201,12 +154,13 @@ export default {
     font-size: 13px;
     color: #7fe9dc;
     /* Light bleeding from the segments, close in and then further out. */
-    text-shadow: 0 0 2px #7fe9dc99, 0 0 9px #2fd6c4b3;
+    text-shadow: 0 0 2px #7fe9dc99, 0 0 5px #2fd6c4b3;
     /* The backlight is a little weaker towards the edges. */
-    background: radial-gradient(ellipse at 45% 50%, #0a2d2b, #051a19 95%);
+    background: radial-gradient(ellipse at 45% 50%, #061716, #04100f 95%);
     overflow: hidden;
     border-radius: 3px;
-    box-shadow: 0 0 0 1px #000, inset 0 2px 8px #000a;
+    border: 3px solid #2b2c29;
+    box-shadow: 0 0 0 1px var(--trim), inset 0 2px 6px #000;
 }
 
 .radio-lcd-station {
@@ -217,7 +171,7 @@ export default {
 }
 
 .radio-lcd-callsign {
-    font-size: 19px;
+    font-size: 17px;
 }
 
 /* Right above the button for the next contact. */
@@ -247,7 +201,7 @@ export default {
 /* Beside the scoreboard there is less room, and the callsign has to fit. */
 @media (min-width: 1280px) and (max-width: 1499px) {
     .radio-readout .radio-frequency {
-        font-size: 40px;
+        font-size: 34px;
     }
 
     .radio-readout-frequency {
@@ -256,11 +210,12 @@ export default {
     }
 
     .radio-readout > .radio-lcd {
+        padding-inline: 11px;
         font-size: 13px;
     }
 
     .radio-lcd-callsign {
-        font-size: 17px;
+        font-size: 16px;
     }
 }
 
@@ -286,12 +241,17 @@ export default {
     }
 
     .radio-readout-frequency {
-        gap: 9px;
+        gap: 8px;
         margin-right: 0;
     }
 
+    .radio-lamps .radio-lamp {
+        gap: 5px;
+        font-size: 12px;
+    }
+
     .radio-frequency {
-        font-size: clamp(30px, 9vw, 54px);
+        font-size: clamp(26px, 8.4vw, 54px);
     }
 
     .radio-dial-row {
@@ -313,12 +273,6 @@ export default {
         align-items: center;
         justify-content: end;
         gap: 10px;
-    }
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .radio-lamp::before {
-        transition: none;
     }
 }
 </style>

@@ -59,8 +59,8 @@ test('paper logbook has pages, and turns to the selected contact', async () => {
 test('radio loads the logbook once and applies the current filters when it arrives', async () => {
     const {methods} = await loadComponent('QSORadioComponent.vue', {
         ...contactHelpers, ...tuning, ...filters, ...logbook, QSOMapComponent: {}, RETRO_THEME: {},
-        RadioCompass: {}, RadioCounterBox: {}, RadioDistanceMeter: {}, RadioLogbook: {}, RadioReadout: {},
-        RadioRotarySwitch: {}, RadioStatic: {},
+        RadioCompass: {}, RadioCorkboard: {}, RadioCounterBox: {}, RadioDistanceMeter: {}, RadioLogbook: {}, RadioReadout: {},
+        RadioRotarySwitch: {}, RadioScreen: {},
     });
     const requests = [], shown = [];
     const page = {
@@ -68,6 +68,7 @@ test('radio loads the logbook once and applies the current filters when it arriv
         requests: {load: (key, url, callbacks) => requests.push({url, ...callbacks})},
         showContacts: data => shown.push(data && [data.features.length, data.meta.total]),
     };
+    page.loadFilterOptions();
     page.loadContacts();
     page.filters = {...page.filters, band: '40M'};
     page.loadContacts();

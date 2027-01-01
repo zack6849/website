@@ -31,6 +31,11 @@ class LogbookStatsService
         'bearing_degrees', 'bearing_cardinal',
     ];
 
+    public function __construct(
+        private readonly LogbookCache $logbookCache,
+    ) {
+    }
+
     /**
      * @return array{
      *     total: int,
@@ -41,6 +46,11 @@ class LogbookStatsService
      * }
      */
     public function summary(): array
+    {
+        return $this->logbookCache->rememberSummary($this->calculateSummary(...));
+    }
+
+    private function calculateSummary(): array
     {
         $firstContactAt = LogbookEntry::query()->onPublicMap()->min('created_at');
 
@@ -73,6 +83,11 @@ class LogbookStatsService
      */
     public function breakdown(): array
     {
+        return $this->logbookCache->rememberBreakdown($this->calculateBreakdown(...));
+    }
+
+    private function calculateBreakdown(): array
+    {
         $contacts = LogbookEntry::query()
             ->onPublicMap()
             ->leftJoin('callsigns', 'callsigns.id', '=', 'logbook_entries.to_callsign')
@@ -91,22 +106,36 @@ class LogbookStatsService
                 ->groupBy(fn (object $contact): string => LogbookModeGroup::fromMode($contact->mode)->label())
                 ->sortBy(fn (Collection $ofType): int => LogbookModeGroup::fromMode($ofType->first()->mode)->position());
             foreach ($byType->prepend($onBand, self::ALL) as $type => $ofType) {
-                $contactsByDay = $ofType->countBy(fn (object $contact): string => substr((string) $contact->created_at, 0, 10));
                 $totals[] = [
                     'band' => (string) $band,
                     'mode_type' => (string) $type,
-                    'total' => $ofType->count(),
-                    'regions' => $ofType->pluck('country')->filter()->unique()->count(),
-                    'states' => $ofType->map($this->usState(...))->filter()->unique()->count(),
-                    'parks' => $ofType->pluck('park_id')->filter()->unique()->count(),
-                    'days' => $contactsByDay->count(),
-                    'best_day' => (int) $contactsByDay->max(),
-                    'farthest' => $this->farthest($ofType),
+                    ...$this->totals($ofType),
                 ];
             }
         }
 
         return $totals;
+    }
+
+    /**
+     * @param  Collection<int, object>  $contacts  farthest first
+     * @return array<string, mixed>  as described for breakdown()
+     */
+    private function totals(Collection $contacts): array
+    {
+        $contactsByDay = $contacts->countBy(
+            fn (object $contact): string => substr((string) $contact->created_at, 0, 10),
+        );
+
+        return [
+            'total' => $contacts->count(),
+            'regions' => $contacts->pluck('country')->filter()->unique()->count(),
+            'states' => $contacts->map($this->usState(...))->filter()->unique()->count(),
+            'parks' => $contacts->pluck('park_id')->filter()->unique()->count(),
+            'days' => $contactsByDay->count(),
+            'best_day' => (int) $contactsByDay->max(),
+            'farthest' => $this->farthest($contacts),
+        ];
     }
 
     /**

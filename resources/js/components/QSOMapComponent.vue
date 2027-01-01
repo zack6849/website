@@ -1,6 +1,6 @@
 <template>
     <div class="space-y-4">
-        <QSOPageIntro :last-imported-at="resultMeta.last_imported_at" />
+        <QSOPageIntro :last-imported-at="importedAt" />
         <QSOMapStats :stats="stats" />
 
         <p v-if="mapStatus === 'loading'" role="status" class="text-gray-500">
@@ -74,6 +74,8 @@ export default {
         qth: {type: Object, required: true},
         // Headline numbers from LogbookStatsService::summary()
         stats: {type: Object, required: true},
+        // UTC, or null when unknown. Known from the start, so that the intro never grows.
+        lastImportedAt: {type: String, default: null},
         // {bands: [{label, color}], modes: [{label, icon}]}
         legend: {type: Object, required: true},
         // Carried over from the other version of the page.
@@ -95,6 +97,9 @@ export default {
         };
     },
     computed: {
+        importedAt() {
+            return this.resultMeta.last_imported_at ?? this.lastImportedAt;
+        },
         sortLabel() {
             return sortLabel(this.filters.sort);
         },
@@ -122,12 +127,7 @@ export default {
         this.requests = createRequests({get: (url, options) => axios.get(url, options)});
         // The table must work even if the map cannot start (no WebGL, Mapbox down).
         this.loadContacts();
-        this.requests.load('bands', '/api/radio/bands', {
-            onSuccess: data => { this.bands = data.filter(Boolean); },
-        });
-        this.requests.load('modes', '/api/radio/modes', {
-            onSuccess: data => { this.modes = data.filter(Boolean); },
-        });
+        this.loadFilterOptions();
         try {
             this.qsoMap = this.createMap();
         } catch (error) {
@@ -151,7 +151,7 @@ export default {
                     config: this.config,
                     mapboxKey: this.mapboxKey,
                 }),
-                root: this.$el,
+                root: this.$refs.mapContainer,
                 getQth: () => this.qth,
                 modeIcons: this.legend.modes.map(({icon}) => icon),
                 theme: this.mapTheme,
@@ -168,6 +168,14 @@ export default {
                 },
                 onSelect: this.selectFromMap,
                 onDeselect: this.deselectContact,
+            });
+        },
+        loadFilterOptions() {
+            this.requests.load('bands', '/api/radio/bands', {
+                onSuccess: data => { this.bands = data.filter(Boolean); },
+            });
+            this.requests.load('modes', '/api/radio/modes', {
+                onSuccess: data => { this.modes = data.filter(Boolean); },
             });
         },
         loadContacts() {

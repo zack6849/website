@@ -15,8 +15,10 @@
         @pointerup="dragging = false"
         @pointercancel="dragging = false"
     >
-        <div class="radio-dial-scale" aria-hidden="true">
-            <i v-for="mark in marks" :key="mark.key" class="radio-dial-mark" :style="{left: percent(mark.position), height: heightOf(mark)}" />
+        <span class="radio-dial-unit" aria-hidden="true" v-text="isSingle ? 'MHz' : 'METERS'" />
+        <div ref="scale" class="radio-dial-scale" aria-hidden="true">
+            <i v-if="!isSingle" class="radio-dial-graduations" :style="{'--bands': bands.length}" />
+            <i v-for="mark in marks" :key="mark.key" class="radio-dial-mark" :style="{left: percent(mark.position), opacity: strengthOf(mark)}" />
             <template v-if="isSingle">
                 <span v-for="tick in ticks" :key="tick.khz" class="radio-dial-tick" :style="{left: percent(tick.position)}" v-text="tick.label" />
             </template>
@@ -40,8 +42,8 @@
 import {bandNumber} from '../../support/qso-map/filters.mjs';
 import {dialRange, dialTicks} from '../../support/qso-radio/tuning.mjs';
 
-const MIN_MARK_PX = 5;
-const MAX_MARK_PX = 18;
+// How faint the mark of a frequency with a single contact is, next to the busiest.
+const FAINTEST_MARK = 0.4;
 // Space kept clear at each end of a band when several share the dial.
 const BAND_MARGIN = 0.1;
 // [steps, coarse]: coarse steps are frequencies rather than contacts.
@@ -108,9 +110,9 @@ export default {
         percent(position) {
             return `${position * 100}%`;
         },
-        heightOf({count}) {
+        strengthOf({count}) {
             const share = Math.log(1 + count) / Math.log(1 + this.busiest);
-            return `${Math.round(MIN_MARK_PX + (MAX_MARK_PX - MIN_MARK_PX) * share)}px`;
+            return (FAINTEST_MARK + (1 - FAINTEST_MARK) * share).toFixed(2);
         },
         onKeydown(event) {
             const turn = KEYS[event.key];
@@ -128,7 +130,7 @@ export default {
         },
         pick(event) {
             if (this.marks.length === 0) return;
-            const box = this.$refs.dial.firstElementChild.getBoundingClientRect();
+            const box = this.$refs.scale.getBoundingClientRect();
             const target = (event.clientX - box.left) / box.width;
             const nearest = this.marks.reduce((best, mark) => (
                 Math.abs(mark.position - target) < Math.abs(best.position - target) ? mark : best
@@ -141,9 +143,10 @@ export default {
 
 <style>
 .radio-dial {
-    height: 48px;
-    padding: 0 26px;
-    color: #1a1206;
+    position: relative;
+    height: 50px;
+    padding: 0 26px 0 62px;
+    color: var(--ink);
     background: radial-gradient(ellipse at 50% 100%, #ffd98a, #ffb547 55%, #d9781c);
     border-radius: 3px;
     box-shadow: inset 0 0 12px #7a3500aa, 0 0 14px #ff9a2e33;
@@ -164,30 +167,50 @@ export default {
 }
 
 .radio-dial-mark {
-    bottom: 24px;
-    width: 2px;
+    bottom: 27px;
+    width: 1px;
+    height: 15px;
     background: currentColor;
+}
+
+.radio-dial-unit {
+    position: absolute;
+    bottom: 5px;
+    left: 9px;
+    font-size: 12px;
+    font-weight: 500;
+}
+
+/* Fine ruling under the baseline: ten steps to a band, the edges longer. */
+.radio-dial-scale > .radio-dial-graduations {
+    --step: calc(100% / var(--bands));
+    inset: auto 0 21px;
+    height: 6px;
+    transform: none;
+    background:
+        repeating-linear-gradient(90deg, currentColor 0 1px, #0000 1px calc(var(--step) / 10)) 0 0 / 100% 3px no-repeat,
+        repeating-linear-gradient(90deg, currentColor 0 1px, #0000 1px calc(var(--step) / 2)) 0 0 / 100% 6px no-repeat;
 }
 
 .radio-dial-divider {
     top: 6px;
-    bottom: 6px;
+    bottom: 20px;
     width: 1px;
     background: #1a120666;
 }
 
 .radio-dial-band {
-    bottom: 4px;
+    bottom: 3px;
     padding: 0 5px;
-    font-size: 13px;
-    font-weight: 700;
+    font-size: 14px;
+    font-weight: 500;
     line-height: 1.2;
     border-radius: 2px;
 }
 
 .radio-dial-band.is-tuned {
     color: #ffd98a;
-    background: #1a1206;
+    background: var(--ink);
 }
 
 /* Stop above the band names, which the pointer would otherwise cover. */
@@ -200,10 +223,10 @@ export default {
 }
 
 .radio-dial-tick {
-    bottom: 3px;
+    bottom: 5px;
     padding-top: 7px;
-    font-size: 11px;
-    font-weight: 700;
+    font-size: 13px;
+    font-weight: 500;
     line-height: 1.2;
 }
 
@@ -220,7 +243,7 @@ export default {
 .radio-dial-scale::after {
     content: "";
     position: absolute;
-    inset: auto -14px 23px;
+    inset: auto -14px 26px;
     height: 1px;
     background: currentColor;
 }
@@ -234,20 +257,13 @@ export default {
     transition: left 0.25s;
 }
 
-@media (max-width: 639px) {
+@media (max-width: 1023px) {
     .radio-dial-band {
         padding: 0 2px;
-        font-size: 11px;
-    }
-}
-
-@media (max-width: 1023px) {
-    .radio-dial {
-        padding: 0 18px;
     }
 
     .radio-dial-tick {
-        font-size: 10px;
+        font-size: 11px;
     }
 
     .radio-dial-tick:nth-of-type(even) {
@@ -255,7 +271,22 @@ export default {
     }
 
     .radio-dial-tick:nth-of-type(even)::before {
-        background: #1a1206;
+        background: var(--ink);
+    }
+}
+
+@media (max-width: 639px) {
+    .radio-dial-band {
+        padding: 0;
+        font-size: clamp(10.5px, 2.9vw, 12.5px);
+    }
+
+    .radio-dial {
+        padding: 0 9px;
+    }
+
+    .radio-dial-unit {
+        display: none;
     }
 }
 

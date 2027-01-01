@@ -61,7 +61,7 @@ export default {
     content: attr(data-unlit) / "";
     position: absolute;
     inset: 0 auto auto 0;
-    color: #7fe9dc12;
+    color: #7fe9dc08;
     text-shadow: none;
 }
 

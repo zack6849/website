@@ -8,6 +8,7 @@ import * as tuning from '../../../resources/js/support/qso-radio/tuning.mjs';
 import * as filters from '../../../resources/js/support/qso-map/filters.mjs';
 import {saveWantsStatic, wantsStatic} from '../../../resources/js/support/qso-radio/staticSetting.mjs';
 import * as segments from '../../../resources/js/support/qso-radio/segments.mjs';
+import * as motion from '../../../resources/js/support/qso-radio/motion.mjs';
 import * as tubeShapes from '../../../resources/js/support/qso-radio/tubeShapes.mjs';
 import {feature} from './fakes.mjs';
 import {loadComponent} from './sfc.mjs';
@@ -24,8 +25,9 @@ test('angles run clockwise from the top and turns take the short way round', () 
 });
 
 test('nixie digits stay readable to assistive technology', async () => {
-    const html = await render(await loadComponent('qso-radio/NixieDisplay.vue', tubeShapes), {value: '7,405'});
+    const html = await render(await loadComponent('qso-radio/NixieDisplay.vue', {...motion, ...tubeShapes}), {value: '7,405'});
     assert.match(html, /sr-only">7,405</);
+    assert.equal(html.match(/nixie-core/g).length, 5, 'the comma is lit too');
     assert.equal(html.match(/<svg/g).length, 5);
     assert.equal(html.match(/nixie-tube/g).length, 4);
 });
@@ -44,7 +46,7 @@ test('meter needle bounces visibly even on short moves, stays between its pegs a
 });
 
 test('gauges describe the contact and tolerate a missing one', async () => {
-    const RadioDistanceMeter = await loadComponent('qso-radio/RadioDistanceMeter.vue', {...contacts, ...angles});
+    const RadioDistanceMeter = await loadComponent('qso-radio/RadioDistanceMeter.vue', {...contacts, ...angles, ...motion});
     const farthest = await render(RadioDistanceMeter, {contact: {distance: 12500}});
     assert.match(farthest, /Distance 12,500 mi/);
     assert.match(farthest, /rotate\(48deg\)/, 'full scale');
@@ -61,7 +63,7 @@ test('gauges describe the contact and tolerate a missing one', async () => {
 });
 
 test('readout shows the station, its place on a shared frequency, and which way it can tune', async () => {
-    const NixieDisplay = await loadComponent('qso-radio/NixieDisplay.vue', tubeShapes);
+    const NixieDisplay = await loadComponent('qso-radio/NixieDisplay.vue', {...motion, ...tubeShapes});
     const RadioSegmentText = await loadComponent('qso-radio/RadioSegmentText.vue', segments);
     const RadioReadout = await loadComponent('qso-radio/RadioReadout.vue', {...tuning, ...segments, RadioSegmentText, NixieDisplay, RadioDial: {template: '<i />'}});
     const contact = {to_callsign: 'K1ABC', to_country: 'Canada', band: '20M', mode: 'FT8', qso_date: '2026-04-09 22:33:00', park_reference: 'US-1'};
@@ -185,8 +187,8 @@ test('new results keep the chosen contact, or move both the display and globe to
     }};
     const {methods} = await loadComponent('QSORadioComponent.vue', {
         ...contacts, ...tuning, QSOMapComponent, ...filters,
-        RETRO_THEME: {}, RadioCompass: {}, RadioCounterBox: {}, RadioDistanceMeter: {}, RadioLogbook: {},
-        RadioReadout: {}, RadioRotarySwitch: {}, RadioStatic: {},
+        RETRO_THEME: {}, RadioCompass: {}, RadioCorkboard: {}, RadioCounterBox: {}, RadioDistanceMeter: {}, RadioLogbook: {},
+        RadioReadout: {}, RadioRotarySwitch: {}, RadioScreen: {},
     });
     const page = {...methods, hasTuned: false, hasResults: false, selectedContactId: null, tunedContactId: null, settleTimeout: null};
     const [a, b, c] = [station(1, 14.1), station(2, 14.2), station(3, 14.3)];
@@ -211,14 +213,14 @@ test('letter tubes spell names, ignoring accents and leaving gaps unlit', async 
     assert.ok(shapes.every(Boolean));
     assert.equal(tubeShapes.letterShape('é'), tubeShapes.letterShape('E'));
     assert.equal(tubeShapes.letterShape(' '), '');
-    const html = await render(await loadComponent('qso-radio/NixieDisplay.vue', tubeShapes), {value: 'United States', letters: true});
+    const html = await render(await loadComponent('qso-radio/NixieDisplay.vue', {...motion, ...tubeShapes}), {value: 'United States', letters: true});
     assert.match(html, /sr-only">United States</);
     assert.equal(html.match(/nixie-tube/g).length, 13);
     assert.equal(html.match(/nixie-core/g).length, 12);
 });
 
 test('counter box has its own band and mode type switches', async () => {
-    const NixieDisplay = await loadComponent('qso-radio/NixieDisplay.vue', tubeShapes);
+    const NixieDisplay = await loadComponent('qso-radio/NixieDisplay.vue', {...motion, ...tubeShapes});
     const RadioKeySwitch = await loadComponent('qso-radio/RadioKeySwitch.vue', filters);
     const RadioCounterBox = await loadComponent('qso-radio/RadioCounterBox.vue', {...filters, NixieDisplay, RadioKeySwitch});
     const row = (band, type, total, regions, farthest = null) => ({
@@ -235,7 +237,7 @@ test('counter box has its own band and mode type switches', async () => {
     const shows = (html, texts) => texts.forEach(text => assert.ok(html.includes(`>${text}<`), text));
 
     const initial = await render(RadioCounterBox, {breakdown});
-    shows(initial, ['2,499', '96', '11,285', 'Australia', 'Farthest contact (mi)', 'US states', '50', '421', '242', '153']);
+    shows(initial, ['2,499', '96', '11,285', 'Australia', 'Farthest contact', 'US states', '50', '421', '242', '153']);
     assert.deepEqual([...initial.matchAll(/aria-label="(\w+)" aria-pressed/g)].map(match => match[1]), ['All', '80M', '20M', 'All', 'Voice', 'Digital']);
     shows(await at('All', 'Voice'), ['1,551', '50', '7,405', 'Namibia']);
     shows(await at('80M', 'Digital'), ['9', '2']);
@@ -245,7 +247,7 @@ test('counter box has its own band and mode type switches', async () => {
         assert.equal(tubes(await at(band, type)), tubes(initial));
     }
     const lit = html => html.match(/nixie-core/g).length;
-    assert.equal(lit(await at('80M', 'Digital')), '0,0090250421242153'.length, 'counts are zero-filled; missing records stay dark');
+    assert.equal(lit(await at('80M', 'Digital')), '0,0090,0020,0500,4210,2420,153'.length, 'counts are zero-filled; missing records stay dark');
 });
 
 test('static stays on until turned off, even when storage is blocked', () => {

@@ -8,6 +8,7 @@
         :qth="@js($qth)"
         :stats="@js($stats)"
         :legend="@js($legend)"
+        :last-imported-at="@js($lastImportedAt)"
         :breakdown="@js($breakdown)"
     />
 </x-base-page>

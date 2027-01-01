@@ -1,29 +1,30 @@
 <template>
     <section class="radio-case radio-box" aria-label="Logbook totals">
-        <div class="radio-box-face">
-            <dl class="radio-counters" aria-live="polite">
-                <div>
-                    <dt class="radio-label">Contacts</dt>
-                    <dd><NixieDisplay :value="padded(row => row.total)" /></dd>
-                </div>
-                <div>
-                    <dt class="radio-label">Countries &amp; regions</dt>
-                    <dd><NixieDisplay :value="padded(row => row.regions)" /></dd>
-                </div>
-                <div v-for="stat in extras" :key="stat.label" class="radio-extra">
-                    <dt class="radio-label" v-text="stat.label" />
-                    <dd><NixieDisplay :value="padded(stat.from)" /></dd>
-                </div>
-                <div class="radio-record">
-                    <dt class="radio-label">Farthest contact (mi)</dt>
-                    <dd>
-                        <NixieDisplay :value="padded(row => row.farthest?.distance)" />
-                        <div class="radio-record-country">
-                            <NixieDisplay :value="country" letters />
+        <div class="radio-panel radio-box-face">
+            <div class="radio-groups" aria-live="polite">
+                <fieldset class="radio-group">
+                    <legend class="radio-label">Totals</legend>
+                    <dl>
+                        <div v-for="stat in stats" :key="stat.label" :class="{'radio-extra': stat.isExtra}">
+                            <dt class="radio-label" v-text="stat.label" />
+                            <dd><NixieDisplay :value="padded(stat.from, counterCapacity)" /></dd>
                         </div>
-                    </dd>
-                </div>
-            </dl>
+                    </dl>
+                </fieldset>
+                <fieldset class="radio-group radio-record">
+                    <legend class="radio-label">Farthest contact</legend>
+                    <dl>
+                        <div>
+                            <dt class="radio-label">Miles</dt>
+                            <dd><NixieDisplay :value="padded(row => row.farthest?.distance)" /></dd>
+                        </div>
+                        <div class="radio-record-country">
+                            <dt class="radio-label">Country</dt>
+                            <dd><NixieDisplay :value="country" letters /></dd>
+                        </div>
+                    </dl>
+                </fieldset>
+            </div>
             <div class="radio-box-switches">
                 <RadioKeySwitch v-model="band" label="Band" :options="bands" />
                 <RadioKeySwitch v-model="type" label="Mode" :options="types" />
@@ -37,16 +38,24 @@ import {ALL, byWavelength} from '../../support/qso-map/filters.mjs';
 import NixieDisplay from './NixieDisplay.vue';
 import RadioKeySwitch from './RadioKeySwitch.vue';
 
-// Holds the place of an unlit comma. Unlike a plain space, it is not a tube.
-const UNLIT_COMMA = '\u2008';
+// Holds the place of a comma. Unlike a plain space, it is not a tube.
+const COMMA_GAP = '\u2008';
 const NOTHING = {total: 0, regions: 0, states: 0, parks: 0, best_day: 0, days: 0, farthest: null};
-// Shown only where there is room, beside the radio.
-const EXTRAS = [
-    {label: 'US states', from: row => row.states},
-    {label: 'Parks', from: row => row.parks},
-    {label: 'Most in a day', from: row => row.best_day},
-    {label: 'Days on air', from: row => row.days},
+// The extras show only where there is room, beside the radio.
+const STATS = [
+    {label: 'Contacts', from: row => row.total},
+    {label: 'Countries & regions', from: row => row.regions},
+    {label: 'US states', from: row => row.states, isExtra: true},
+    {label: 'Parks', from: row => row.parks, isExtra: true},
+    {label: 'Most in a day', from: row => row.best_day, isExtra: true},
+    {label: 'Days on air', from: row => row.days, isExtra: true},
 ];
+// The totals all get the same window, of four tubes.
+const COUNTER_CAPACITY = 9999;
+
+function formatNumber(number) {
+    return number.toLocaleString('en-US');
+}
 
 // The logbook's totals and farthest contact, as a scoreboard beside the radio, or on
 // top of it on narrower screens.
@@ -59,7 +68,7 @@ export default {
         breakdown: {type: Array, required: true},
     },
     data() {
-        return {band: ALL, type: ALL, extras: EXTRAS};
+        return {band: ALL, type: ALL, stats: STATS, counterCapacity: COUNTER_CAPACITY};
     },
     computed: {
         bands() {
@@ -69,7 +78,7 @@ export default {
             return [ALL, ...this.optionsOf('mode_type')];
         },
         totals() {
-            return this.totalsFor(this.band, this.type);
+            return this.breakdown.find(row => row.band === this.band && row.mode_type === this.type) ?? NOTHING;
         },
         // One tube for each letter of the longest name, with the unused ones unlit.
         country() {
@@ -81,16 +90,15 @@ export default {
         optionsOf(field) {
             return [...new Set(this.breakdown.map(row => row[field]))].filter(option => option !== ALL);
         },
-        totalsFor(band, type) {
-            return this.breakdown.find(row => row.band === band && row.mode_type === type) ?? NOTHING;
-        },
-        // Leading zeros light every tube, so each counter always fits its largest number.
-        // With no number at all, the tubes stay unlit.
-        padded(numberFrom) {
-            const largest = Math.max(...this.breakdown.map(row => numberFrom(row) ?? 0)).toLocaleString('en-US');
-            const number = numberFrom(this.totals)?.toLocaleString('en-US');
-            if (number === undefined) return largest.replace(/\d/g, ' ').replaceAll(',', UNLIT_COMMA);
-            return largest.replace(/\d/g, '0').slice(0, largest.length - number.length) + number;
+        // The number with leading zeros, so that every tube is lit and none come or go. There
+        // are enough for the largest number of its kind, or for the capacity if that is more.
+        padded(numberFrom, capacity = 0) {
+            const largest = Math.max(capacity, ...this.breakdown.map(row => numberFrom(row) ?? 0));
+            const zeros = formatNumber(largest).replace(/\d/g, '0');
+            const number = numberFrom(this.totals);
+            if (number === undefined) return zeros.replaceAll('0', ' ').replaceAll(',', COMMA_GAP);
+            const digits = formatNumber(number);
+            return zeros.slice(0, zeros.length - digits.length) + digits;
         },
     },
 };
@@ -99,65 +107,54 @@ export default {
 <style>
 .radio-box {
     width: min(94%, 1020px);
-    margin: 0 auto 9px;
-    padding: 9px;
-}
-
-/* Rubber feet, resting on the radio. */
-.radio-box::after {
-    content: "";
-    position: absolute;
-    inset: auto 34px -9px;
-    height: 9px;
-    background: linear-gradient(90deg, #1b1a17 46px, #0000 46px calc(100% - 46px), #1b1a17 calc(100% - 46px));
+    margin: 0 auto 10px;
 }
 
 .radio-box-face {
-    background: #0d0c0b;
-    border-radius: 3px;
-    box-shadow: inset 0 0 0 1px #000, inset 0 2px 10px #000;
-}
-
-.radio-box-switches {
     display: grid;
-    grid-template-columns: 1.55fr 1fr;
-    gap: 12px 28px;
-    padding: 0 24px 16px;
+    gap: 16px;
+    padding: 24px;
 }
 
-.radio-counters {
+.radio-groups {
     display: grid;
-    grid-template-columns: auto auto minmax(0, 1fr);
-    padding: 14px 0;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 16px;
 }
 
-.radio-counters > div {
-    padding: 0 24px;
+/* Outlined, with the title breaking the line. */
+.radio-group {
+    min-width: 0;
+    padding: 8px 14px 13px;
+    border: 1.5px solid #e4ddcb80;
+    border-radius: 5px;
 }
 
-.radio-counters > div + div {
-    border-left: 1px solid #3a3933;
+.radio-group legend {
+    margin-left: -4px;
+    padding: 0 7px;
 }
 
-.radio-counters dd {
+.radio-group dl {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px 22px;
+}
+
+.radio-group dt {
+    font-size: 13px;
+    white-space: nowrap;
+}
+
+.radio-group dd {
     display: flex;
     align-items: center;
     min-height: 44px;
-    margin-top: 8px;
+    margin-top: 5px;
 }
 
-.radio-counters .nixie {
-    font-size: 32px;
-}
-
-@media (max-width: 1279px) {
-    .radio-extra {
-        display: none;
-    }
-}
-
-.radio-record dd {
-    gap: 14px;
+.radio-group .nixie {
+    font-size: 30px;
 }
 
 .radio-record-country {
@@ -166,51 +163,84 @@ export default {
     container-type: inline-size;
 }
 
-/* Long names get smaller tubes: each is about 0.9em wide, plus the frame. */
-.radio-counters .radio-record-country .nixie {
-    font-size: min(32px, calc(100cqw / (var(--tubes) * 0.9 + 0.5)));
+/* Long names get smaller tubes: each is about 0.88em wide with a thin outline, plus the frame. */
+.radio-group .radio-record-country .nixie {
+    font-size: min(30px, calc((100cqw - var(--tubes) * 2px) / (var(--tubes) * 0.88 + 0.5)));
+}
+
+.radio-box-switches {
+    display: grid;
+    grid-template-columns: 1.55fr 1fr;
+    gap: 12px 28px;
+}
+
+.radio-box .radio-keys button {
+    text-transform: uppercase;
+}
+
+@media (max-width: 1279px) {
+    .radio-extra {
+        display: none;
+    }
 }
 
 @media (max-width: 899px) {
     .radio-box-switches {
         grid-template-columns: minmax(0, 1fr);
-        padding: 0 16px 14px;
     }
 
     .radio-box-switches .radio-label {
-        width: 40px;
+        width: 44px;
     }
+}
 
-    .radio-counters {
-        grid-template-columns: auto 1fr;
-    }
-
-    .radio-counters > div {
-        padding: 0 16px;
-    }
-
-    .radio-counters > .radio-record {
-        grid-column: 1 / -1;
-        margin-top: 12px;
-        padding-top: 12px;
-        border: 0;
-        border-top: 1px solid #3a3933;
+@media (max-width: 1023px) {
+    .radio-groups {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 10px;
     }
 }
 
 @media (max-width: 639px) {
-    .radio-box {
-        padding: 6px;
+    .radio-box-face {
+        gap: 12px;
+        padding: 22px 10px 20px;
+    }
+
+    .radio-group {
+        padding: 5px 10px 10px;
+    }
+
+    .radio-group dl {
+        gap: 8px 10px;
+    }
+
+    .radio-group:not(.radio-record) dl {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        align-items: end;
+    }
+
+    .radio-group dt {
+        font-size: 12px;
+        letter-spacing: 0.02em;
+        white-space: normal;
+    }
+
+    .radio-record-country {
+        flex-basis: 100%;
+    }
+
+    .radio-group dd {
+        min-height: 0;
+    }
+
+    .radio-group .nixie {
+        font-size: clamp(20px, 5.8vw, 24px);
     }
 
     .radio-box-switches {
         gap: 8px;
-        padding: 0 8px 10px;
-    }
-
-    .radio-box-switches .radio-label {
-        width: auto;
-        font-size: 10px;
     }
 
     .radio-box .radio-keys {
@@ -220,128 +250,64 @@ export default {
     .radio-box .radio-keys button {
         flex-basis: 0;
         padding: 0;
-        font-size: 12px;
+        font-size: 13px;
     }
 
     .radio-box .radio-keys-row {
         gap: 2px;
     }
-
-    .radio-counters {
-        padding: 10px 0;
-    }
-
-    .radio-counters > div {
-        padding: 0 12px;
-    }
-
-    .radio-counters .radio-label {
-        font-size: 10.5px;
-    }
-
-    .radio-counters dd {
-        min-height: 0;
-        margin-top: 6px;
-    }
-
-    .radio-counters .nixie {
-        font-size: 23px;
-    }
-
-    .radio-counters > .radio-record {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: flex-end;
-        gap: 6px;
-        margin-top: 10px;
-        padding-top: 10px;
-    }
-
-    .radio-record dt {
-        margin-right: auto;
-    }
-
-    .radio-record dd {
-        display: contents;
-    }
-
-    .radio-record-country {
-        flex: 1 0 100%;
-        text-align: right;
-    }
-}
-
-.radio-box .radio-keys button {
-    text-transform: uppercase;
 }
 
 /* The scoreboard: two counters to a row, standing on the same ground as the radio. */
 @media (min-width: 1280px) {
     .radio-box {
-        order: 1;
+        grid-area: 2 / 2;
         align-self: end;
         width: auto;
         margin: 0;
     }
 
-    .radio-box::after {
-        content: none;
+    .radio-box-face {
+        padding: 24px 14px;
     }
 
-    .radio-counters {
-        grid-template-columns: 47fr 53fr;
-        padding: 0;
+    .radio-groups {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 12px;
     }
 
-    .radio-counters > div {
-        min-width: 0;
-        padding: 12px 14px;
-        border-bottom: 1px solid #3a3933;
+    .radio-group {
+        padding: 6px 12px 12px;
     }
 
-    .radio-counters > .radio-record {
-        grid-column: 1 / -1;
-        border-left: 0;
+    .radio-group dl {
+        display: grid;
+        grid-template-columns: auto auto;
+        justify-content: space-between;
+        gap: 9px 12px;
     }
 
-    .radio-counters > .radio-extra:nth-child(odd) {
-        border-left: 0;
+    .radio-group.radio-record dl {
+        grid-template-columns: minmax(0, 1fr);
     }
 
-    .radio-counters > .radio-record {
-        border-bottom: 0;
+    .radio-group dd {
+        min-height: 0;
+        margin-top: 3px;
     }
 
-    .radio-counters .radio-label {
-        font-size: 11px;
-    }
-
-    .radio-counters dd {
-        margin-top: 6px;
-    }
-
-    .radio-record dd {
-        flex-direction: column;
-        align-items: stretch;
-        gap: 8px;
-    }
-
-    .radio-record dd > .nixie {
-        align-self: flex-start;
+    .radio-group .nixie {
+        font-size: 28px;
     }
 
     .radio-box-switches {
         grid-template-columns: minmax(0, 1fr);
-        gap: 14px;
-        padding: 16px 14px 14px;
-        border-top: 1px solid #3a3933;
     }
 
     .radio-box .radio-keys {
         flex-direction: column;
         align-items: stretch;
-        gap: 6px;
+        gap: 4px;
     }
 
     .radio-box .radio-keys button {

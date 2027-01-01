@@ -186,6 +186,27 @@ class LogbookControllerTest extends TestCase
     }
 
     #[Test]
+    public function hidingAContactUpdatesTheTotalsAndTheListsOfBandsAndModes(): void
+    {
+        $callee = Callsign::create(['name' => 'K1ABC', 'country' => 'United States']);
+        $station = Callsign::create(['name' => 'N0PRIVATE', 'country' => 'United States']);
+        $this->createLogbookEntry(compact('callee', 'station') + ['band' => '20M', 'mode' => 'SSB']);
+        $hidden = $this->createLogbookEntry(compact('callee', 'station') + ['band' => '6M', 'mode' => 'FT8']);
+
+        $before = $this->get('/radio')->assertOk();
+        $this->assertSame(2, $before->viewData('stats')['total']);
+        $this->assertSame(2, $before->viewData('breakdown')[0]['total']);
+
+        $hidden->update(['hidden_from_public' => true]);
+
+        $after = $this->get('/radio')->assertOk();
+        $this->assertSame(1, $after->viewData('stats')['total']);
+        $this->assertSame(['All', '20M'], collect($after->viewData('breakdown'))->pluck('band')->unique()->values()->all());
+        $this->getJson('/api/radio/bands')->assertOk()->assertExactJson(['20M']);
+        $this->getJson('/api/radio/modes')->assertOk()->assertExactJson(['SSB']);
+    }
+
+    #[Test]
     public function radioPageLoadsWithAnEmptyLogbook(): void
     {
         $stats = $this->get('/radio')->assertOk()->viewData('stats');

@@ -65,7 +65,7 @@ class LogbookGeoJsonService
                 'returned' => count($features),
                 'limit' => $limit,
                 'sort' => $sort,
-                'last_imported_at' => $this->logbookCache->lastImportedAt()?->utc()->toIso8601String(),
+                'last_imported_at' => $this->logbookCache->lastImportedAtIso(),
             ],
         ];
     }
@@ -75,46 +75,28 @@ class LogbookGeoJsonService
      */
     public function allContacts(): array
     {
-        $features = $this->logbookCache->rememberPublicContacts(
-            $this->contactsFingerprint(),
-            function (): array {
-                $query = $this->buildQuery('all', 'all', '');
-                $this->applySort($query, self::DEFAULT_SORT);
+        $features = $this->logbookCache->rememberPublicContacts(function (): array {
+            $query = $this->buildQuery('all', 'all', '');
+            $this->applySort($query, self::DEFAULT_SORT);
 
-                return $query->get()->map(fn (LogbookEntry $entry): array => [
-                    'type' => 'Feature',
-                    'geometry' => [
-                        'type' => 'Point',
-                        'coordinates' => [(float) $entry->to_longitude, (float) $entry->to_latitude],
-                    ],
-                    'properties' => Arr::except((new LogbookEntryResource($entry))->resolve(), self::REDUNDANT_FIELDS),
-                ])->all();
-            },
-        );
+            return $query->get()->map(fn (LogbookEntry $entry): array => [
+                'type' => 'Feature',
+                'geometry' => [
+                    'type' => 'Point',
+                    'coordinates' => [(float) $entry->to_longitude, (float) $entry->to_latitude],
+                ],
+                'properties' => Arr::except((new LogbookEntryResource($entry))->resolve(), self::REDUNDANT_FIELDS),
+            ])->all();
+        });
 
         return [
             'type' => 'FeatureCollection',
             'features' => $features,
             'meta' => [
                 'total' => count($features),
-                'last_imported_at' => $this->logbookCache->lastImportedAt()?->utc()->toIso8601String(),
+                'last_imported_at' => $this->logbookCache->lastImportedAtIso(),
             ],
         ];
-    }
-
-    /**
-     * Changes whenever a contact is imported, edited, hidden or shown, so that a
-     * hidden contact is never served from the cache. Also daily, for their ages.
-     */
-    private function contactsFingerprint(): string
-    {
-        return implode('|', [
-            now()->toDateString(),
-            LogbookEntry::query()->onPublicMap()->count(),
-            LogbookEntry::query()->onPublicMap()->sum('id'),
-            LogbookEntry::query()->max('updated_at'),
-            $this->logbookCache->lastImportedAt()?->timestamp,
-        ]);
     }
 
     private function buildQuery(string $band, string $mode, string $search): Builder
@@ -212,7 +194,7 @@ class LogbookGeoJsonService
 
     public function getWorkedModes(): Collection
     {
-        return LogbookEntry::query()->select('mode')
+        return LogbookEntry::query()->onPublicMap()->select('mode')
             ->distinct()
             ->orderBy('mode')
             ->get()
@@ -221,7 +203,7 @@ class LogbookGeoJsonService
 
     public function getWorkedBands(): Collection
     {
-        return LogbookEntry::query()->select('band')
+        return LogbookEntry::query()->onPublicMap()->select('band')
             ->distinct()
             ->orderBy('band')
             ->get()
