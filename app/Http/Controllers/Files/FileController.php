@@ -9,7 +9,9 @@ use App\Http\Requests\UploadFileRequest;
 use App\Http\Resources\UploadedFileResource;
 use App\Http\Traits\SendsStatusResponses;
 use App\Models\File;
+use App\Models\FileView;
 use App\Services\FileUploadService;
+use App\Services\FileViewService;
 use Illuminate\Contracts\Support\Renderable;
 use Illuminate\Contracts\View\Factory;
 use Illuminate\Contracts\View\View;
@@ -32,14 +34,29 @@ class FileController extends Controller
     }
 
     /**
-     * Show a file
-     * @param File $file
-     * @return RedirectResponse
+     * Redirect to the file's CDN URL and record the view. The redirect is temporary
+     * and uncached, as otherwise browsers would skip the site on later views.
      */
-    public function show(File $file): RedirectResponse
+    public function show(Request $request, File $file, FileViewService $fileViews): RedirectResponse
     {
-        //permanent redirect to the file's CDN URL
-        return Redirect::to($file->url, 301);
+        $fileViews->record($file, $request);
+
+        return Redirect::to($file->url, 302, ['Cache-Control' => 'no-store']);
+    }
+
+    /**
+     * Who viewed the file, and how often
+     */
+    public function stats(File $file, FileViewService $fileViews): Renderable
+    {
+        $this->authorize('viewStats', $file);
+
+        return view('files.stats', [
+            'file' => $file,
+            'stats' => $fileViews->stats($file),
+            'retentionDays' => FileView::RETENTION_DAYS,
+            'views' => $file->views()->latest('viewed_at')->latest('id')->paginate(50),
+        ]);
     }
 
     /**

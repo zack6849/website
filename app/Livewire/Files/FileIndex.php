@@ -72,6 +72,7 @@ class FileIndex extends Component
     public function files()
     {
         return File::forUser(auth()->user())
+            ->withCount(['views' => fn ($query) => $query->byPeople()])
             ->when($this->search !== '', fn ($query) => $query->search($this->search))
             ->when($this->createdFrom !== '', fn ($query) => $query->whereDate('created_at', '>=', $this->createdFrom))
             ->when($this->createdTo !== '', fn ($query) => $query->whereDate('created_at', '<=', $this->createdTo))

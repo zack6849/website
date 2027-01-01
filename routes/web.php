@@ -66,6 +66,7 @@ Route::prefix('/files')->controller(FileController::class)->group(function () {
         Route::get('/', 'show')->name('file.show');
         //protected filename specific routes
         Route::middleware(['auth'])->group(function () {
+            Route::get('/stats', 'stats')->name('file.stats');
             Route::get('/delete', 'delete')->name('file.delete');
             Route::post('/delete', 'destroy')->name("file.destroy");
         });
@@ -80,6 +81,4 @@ Route::prefix('/lookup')->controller(TwilioController::class)->group(function() 
 });
 
 //Redirects for files to new URl format
-Route::get('/uploads/{file:filename}', function(\App\Models\File $file){
-    return redirect($file->url, 301);
-})->name('file.old.redirect');
+Route::get('/uploads/{file:filename}', [FileController::class, 'show'])->name('file.old.redirect');
