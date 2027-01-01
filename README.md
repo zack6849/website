@@ -19,7 +19,7 @@ Exposes an API endpoint that lets you query my logbook by radio band and mode, a
 Also supports a GeoJSON endpoint that's used to render the map pins on the main logbook page for interesting visualization
 
 ### Photo gallery
-VueJS based gallery of some photos i've taken using the flickr API
+VueJS based gallery of some photos i've taken, imported hourly from the flickr API
 
 ### Phone number lookup ("Who's Calling Me?")
 A public reverse phone lookup tool backed by Twilio, with per-IP/user rate

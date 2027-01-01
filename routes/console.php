@@ -20,3 +20,4 @@ Artisan::command('inspire', function () {
 })->describe('Display an inspiring quote');
 
 Schedule::command('logbook:import')->daily();
+Schedule::command('photos:import')->hourly();
