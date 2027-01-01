@@ -1,0 +1,188 @@
+/* Shared by the radio, its scoreboard and their parts. */
+
+/* Jost by the Jost* project, under the SIL Open Font License beside it. */
+@font-face {
+    font-family: "Jost";
+    src: url('../../../fonts/jost/jost-latin-wght-normal.woff2') format('woff2');
+    font-weight: 100 900;
+    font-display: swap;
+}
+
+/* Case: matte aluminium. */
+.radio-case {
+    /* Colors used by several parts: printing on the panel, printing on the scales, thin trim. */
+    --print: #e4ddcb;
+    --ink: #1a1206;
+    --trim: #5d5b52;
+    position: relative;
+    padding: 10px;
+    border-radius: 20px;
+    background: #aba89e;
+    box-shadow: inset 0 0 0 1px #7d7a6f, 0 18px 30px -14px #000a;
+}
+
+/* Charcoal wrinkle paint. */
+.radio-panel {
+    position: relative;
+    font-family: "Jost", "Century Gothic", Futura, sans-serif;
+    color: var(--print);
+    border-radius: 12px;
+    background:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .35 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E"),
+        linear-gradient(#55534a, #46443d 30%, #3a3933);
+    box-shadow: inset 0 0 0 1px #1b1a17, inset 0 2px 8px #000a;
+}
+
+/* Rubber feet. */
+.radio-case::after {
+    content: "";
+    position: absolute;
+    inset: auto 40px -10px;
+    z-index: -1;
+    height: 12px;
+    background: linear-gradient(90deg, #0b0a09 45px, #0000 45px calc(100% - 45px), #0b0a09 calc(100% - 45px));
+    filter: drop-shadow(0 4px 3px #000c);
+}
+
+/* Firefox on Android can leave hairline gaps inside large rounded boxes, which
+   let the white page through. This plain square panel behind them keeps any gap dark. */
+.radio-case::before {
+    content: "";
+    position: absolute;
+    inset: 6px;
+    z-index: -1;
+    background: #45433c;
+}
+
+/* A slotted screw in each corner, none quite lined up. */
+.radio-panel::after {
+    content: "";
+    position: absolute;
+    inset: 7px;
+    pointer-events: none;
+    background:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-7 -7 14 14'%3E%3Ccircle r='6' fill='%238d8a80' stroke='%231b1a17'/%3E%3Cpath d='M-5 0H5' stroke='%231b1a17' stroke-width='1.8' transform='rotate(24)'/%3E%3C/svg%3E") 0 0 / 14px 14px no-repeat,
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-7 -7 14 14'%3E%3Ccircle r='6' fill='%238d8a80' stroke='%231b1a17'/%3E%3Cpath d='M-5 0H5' stroke='%231b1a17' stroke-width='1.8' transform='rotate(-52)'/%3E%3C/svg%3E") 100% 0 / 14px 14px no-repeat,
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-7 -7 14 14'%3E%3Ccircle r='6' fill='%238d8a80' stroke='%231b1a17'/%3E%3Cpath d='M-5 0H5' stroke='%231b1a17' stroke-width='1.8' transform='rotate(81)'/%3E%3C/svg%3E") 0 100% / 14px 14px no-repeat,
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-7 -7 14 14'%3E%3Ccircle r='6' fill='%238d8a80' stroke='%231b1a17'/%3E%3Cpath d='M-5 0H5' stroke='%231b1a17' stroke-width='1.8' transform='rotate(-13)'/%3E%3C/svg%3E") 100% 100% / 14px 14px no-repeat;
+}
+
+.radio :focus-visible {
+    outline: 2px solid #ffb057;
+    outline-offset: 3px;
+}
+
+.radio-label {
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1.3;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--print);
+}
+
+/* The name of a switch, over its options. */
+:is(.radio-rotary, .radio-keys) > .radio-label {
+    font-weight: 700;
+}
+
+.radio-label.normal-case {
+    text-transform: none;
+}
+
+/* Backlights coming up to temperature when the radio is switched on. */
+@keyframes radio-lamps-warm {
+    0% {
+        filter: brightness(0.25);
+    }
+
+    12% {
+        filter: brightness(0.6);
+    }
+
+    20% {
+        filter: brightness(0.4);
+    }
+
+    100% {
+        filter: none;
+    }
+}
+
+/* Shared by both gauges. */
+.radio-gauge {
+    width: 100%;
+    height: 100%;
+    color: var(--ink);
+    fill: currentColor;
+    animation: radio-lamps-warm 1.6s ease-out;
+}
+
+/* Tablets and unfolded phones. */
+@media (max-width: 1023px) {
+    .radio {
+        padding: 6px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .radio-gauge {
+        animation: none;
+    }
+}
+
+/* An indicator lamp and its name. */
+.radio-lamp {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #b9b4a4;
+}
+
+.radio-lamp::before {
+    content: "";
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #16381c;
+    box-shadow: inset 0 1px 2px #000, 0 0 0 1px #55534a;
+    transition: background 0.35s, box-shadow 0.35s;
+}
+
+.radio-lamp-red::before {
+    background: #47120c;
+}
+
+.radio-lamp.is-lit {
+    color: #fff;
+}
+
+.radio-lamp.is-lit::before {
+    background: #7dff8a;
+    box-shadow: 0 0 9px #3dff55, 0 0 0 1px #55534a;
+}
+
+.radio-lamp-red.is-lit::before {
+    background: #ff6a55;
+    box-shadow: 0 0 9px #ff3019, 0 0 0 1px #55534a;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .radio-lamp::before {
+        transition: none;
+    }
+}
+
+/* An ivory key cap. */
+.radio-cap {
+    color: #2b2414;
+    background: #e9e1c9;
+    border-radius: 3px;
+    box-shadow: inset 0 -3px 0 #a89f84;
+    cursor: pointer;
+    touch-action: manipulation;
+}

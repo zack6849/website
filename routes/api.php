@@ -26,6 +26,7 @@ Route::middleware("auth:sanctum")->group(callback: function () {
     });
 });
 Route::prefix('radio')->controller(LogbookController::class)->group(function(){
+    Route::get('qsos', 'getAllContacts');
     Route::get('qsos/band/{band?}/mode/{mode?}', 'getGeoJSON');
     Route::get('modes', 'getWorkedModes');
     Route::get('bands', 'getWorkedBands');

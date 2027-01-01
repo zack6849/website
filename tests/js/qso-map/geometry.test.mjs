@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    generateArcCoordinates, unwrapLongitude, selectionBounds, popupCoordinates,
+    generateArcCoordinates, unwrapLongitude, pathBounds, popupCoordinates,
     qthCoordinates, qthFeatureCollection, selectedPath, isCoordinatePair,
 } from '../../../resources/js/support/qso-map/geometry.mjs';
 import {feature} from './fakes.mjs';
@@ -28,9 +28,10 @@ test('arcs and bounds take the short antimeridian route in both directions', () 
         const arc = generateArcCoordinates([start, 20], [end, 30]);
         assert.deepEqual(arc.at(-1), [unwrapped, 30]);
         assert.ok(arc.every(([lng]) => Math.abs(lng - start) < 3));
-        assert.deepEqual(selectionBounds([start, 20], [end, 30]), [
-            [Math.min(start, unwrapped), 20], [Math.max(start, unwrapped), 30],
-        ]);
+        const [[west, south], [east, north]] = pathBounds([start, 20], [end, 30]);
+        assert.ok(east - west < 3, 'does not span the globe');
+        assert.ok(west <= Math.min(start, unwrapped) && east >= Math.max(start, unwrapped));
+        assert.ok(south <= 20 && north >= 30);
     }
 });
 

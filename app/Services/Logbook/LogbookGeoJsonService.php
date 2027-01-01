@@ -9,6 +9,7 @@ use App\Models\LogbookEntry;
 use GeoJson\Feature\Feature;
 use GeoJson\Geometry\Point;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 
 class LogbookGeoJsonService
@@ -21,6 +22,11 @@ class LogbookGeoJsonService
         'oldest',
         'distance_desc',
         'distance_asc',
+    ];
+
+    /** Left out of allContacts(), being unused there or repeated in the geometry. */
+    private const array REDUNDANT_FIELDS = [
+        'to_coordinates', 'to_latitude', 'to_longitude', 'rst_sent', 'created_at', 'updated_at',
     ];
 
     public function __construct(
@@ -59,7 +65,36 @@ class LogbookGeoJsonService
                 'returned' => count($features),
                 'limit' => $limit,
                 'sort' => $sort,
-                'last_imported_at' => $this->logbookCache->lastImportedAt()?->utc()->toIso8601String(),
+                'last_imported_at' => $this->logbookCache->lastImportedAtIso(),
+            ],
+        ];
+    }
+
+    /**
+     * Every public contact, newest first, for the retro page to filter by itself.
+     */
+    public function allContacts(): array
+    {
+        $features = $this->logbookCache->rememberPublicContacts(function (): array {
+            $query = $this->buildQuery('all', 'all', '');
+            $this->applySort($query, self::DEFAULT_SORT);
+
+            return $query->get()->map(fn (LogbookEntry $entry): array => [
+                'type' => 'Feature',
+                'geometry' => [
+                    'type' => 'Point',
+                    'coordinates' => [(float) $entry->to_longitude, (float) $entry->to_latitude],
+                ],
+                'properties' => Arr::except((new LogbookEntryResource($entry))->resolve(), self::REDUNDANT_FIELDS),
+            ])->all();
+        });
+
+        return [
+            'type' => 'FeatureCollection',
+            'features' => $features,
+            'meta' => [
+                'total' => count($features),
+                'last_imported_at' => $this->logbookCache->lastImportedAtIso(),
             ],
         ];
     }
@@ -68,9 +103,7 @@ class LogbookGeoJsonService
     {
         $query = LogbookEntry::query()
             ->with(['callee', 'park'])
-            ->where('hidden_from_public', false)
-            ->whereNotNull('to_latitude')
-            ->whereNotNull('to_longitude');
+            ->onPublicMap();
 
         if (! $this->isAllFilter($band)) {
             $query->where('band', strtoupper($band));
@@ -161,7 +194,7 @@ class LogbookGeoJsonService
 
     public function getWorkedModes(): Collection
     {
-        return LogbookEntry::query()->select('mode')
+        return LogbookEntry::query()->onPublicMap()->select('mode')
             ->distinct()
             ->orderBy('mode')
             ->get()
@@ -170,7 +203,7 @@ class LogbookGeoJsonService
 
     public function getWorkedBands(): Collection
     {
-        return LogbookEntry::query()->select('band')
+        return LogbookEntry::query()->onPublicMap()->select('band')
             ->distinct()
             ->orderBy('band')
             ->get()

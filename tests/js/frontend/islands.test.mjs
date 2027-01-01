@@ -51,8 +51,12 @@ test('loading and failure views are accessible and offer a working reload', t =>
 test('Blade templates retain the compiler and only heavy islands are dynamic', async () => {
     const entry = await readFile(new URL('../../../resources/js/vue.js', import.meta.url), 'utf8');
     assert.match(entry, /vue\/dist\/vue\.esm-bundler/);
-    for (const name of ['PhotoGalleryComponent', 'QSOMapComponent', 'Showcase']) {
+    for (const name of ['PhotoGalleryComponent', 'Showcase']) {
         assert.match(entry, new RegExp(`\\(\\) => import\\('\\./components/${name}\\.vue'\\)`));
+    }
+    const radioPage = await readFile(new URL('../../../resources/js/components/QSOPageComponent.vue', import.meta.url), 'utf8');
+    for (const name of ['QSOMapComponent', 'QSORadioComponent']) {
+        assert.match(radioPage, new RegExp(`\\(\\) => import\\('\\./${name}\\.vue'\\)`));
     }
     assert.doesNotMatch(entry, /vuetify|@mdi/);
 });

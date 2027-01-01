@@ -1,0 +1,71 @@
+<template>
+    <div class="radio-keys" role="group" :aria-label="label">
+        <div class="radio-label" aria-hidden="true" v-text="label" />
+        <div class="radio-keys-row">
+            <button
+                v-for="option in options"
+                :key="option"
+                type="button"
+                class="radio-cap"
+                :aria-label="option"
+                :aria-pressed="option === modelValue"
+                @click="$emit('update:modelValue', option)"
+                v-text="bandNumber(option)"
+            />
+        </div>
+    </div>
+</template>
+
+<script>
+import {bandNumber} from '../../support/qso-map/filters.mjs';
+
+// A row of interlocking keys: pressing one releases the others.
+export default {
+    name: 'RadioKeySwitch',
+    props: {
+        modelValue: {type: String, required: true},
+        options: {type: Array, required: true},
+        label: {type: String, required: true},
+    },
+    emits: ['update:modelValue'],
+    methods: {bandNumber},
+};
+</script>
+
+<style>
+.radio-keys {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+
+.radio-keys-row {
+    display: flex;
+    flex: 1;
+    gap: 3px;
+    padding: 3px;
+    background: #000;
+    border-radius: 4px;
+}
+
+.radio-keys button {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 38px;
+    padding: 0 9px;
+    font-size: 14px;
+    font-weight: 500;
+}
+
+.radio-keys button[aria-pressed="true"] {
+    color: #1a0d02;
+    background: linear-gradient(#e08a3a, #ffb057);
+    box-shadow: inset 0 3px 5px #0007;
+}
+
+.radio-keys button:focus-visible {
+    outline: 2px solid #ffb057;
+    outline-offset: 2px;
+}
+</style>

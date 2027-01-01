@@ -6,9 +6,10 @@ const root = new URL('../../../', import.meta.url);
 
 test('production graph defers MapLibre JS, CSS, and worker to the radio island', async () => {
     const manifest = JSON.parse(await readFile(new URL('public/build/manifest.json', root), 'utf8'));
-    const mapKey = 'resources/js/components/QSOMapComponent.vue';
+    // Vite drops the source path from the key once another page shares the chunk.
+    const mapKey = Object.keys(manifest).find(key => /QSOMapComponent[^/]*\.(vue|js)$/.test(key));
     const map = manifest[mapKey];
-    assert.ok(map.isDynamicEntry);
+    assert.ok(map?.isDynamicEntry);
     assert.ok(manifest['resources/js/vue.js'].dynamicImports.includes(mapKey));
     function eagerKeys(key, seen = new Set()) {
         if (seen.has(key)) return seen;
@@ -30,7 +31,9 @@ test('production graph defers MapLibre JS, CSS, and worker to the radio island',
     const mapCss = await readFile(new URL(`public/build/${map.css[0]}`, root), 'utf8');
     assert.match(mapCss, /\.maplibregl-/);
     const assets = await readdir(new URL('public/build/assets/', root));
-    assert.ok(!assets.some(name => /materialdesignicons|\.woff2?$|\.ttf$|\.eot$/.test(name)));
+    // Pages use system fonts and the hosted Nunito, so the build ships only the radio's lettering, segment and typewriter fonts.
+    assert.deepEqual(assets.filter(name => /materialdesignicons|\.woff2?$|\.ttf$|\.eot$/.test(name))
+        .filter(name => !/^(DSEG14Classic-Regular|jost-latin-wght-normal|courier-prime-latin-400-normal)-[\w-]+\.woff2$/.test(name)), []);
 });
 
 test('banner CSS leaves public image resolution to HomeBanner, not Vite', async () => {

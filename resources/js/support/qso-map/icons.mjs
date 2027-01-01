@@ -1,17 +1,28 @@
-import {MODE_ICON_URLS, QTH_ICON_URL} from './presentation.mjs';
+export const QTH_ICON = 'qth-antenna';
+export const FALLBACK_MODE_ICON = 'mode-other';
+
+// Accept a map without an icon after this long; a late image is still added.
+const LOAD_TIMEOUT_MS = 1000;
+
+// Icons must declare a square width and height: Firefox squashes an SVG that
+// has only a viewBox when MapLibre draws it to a canvas.
+export function iconUrl(name) {
+    return `/img/radio-icons/${name}.svg`;
+}
 
 export function createMapIcons({
-    map, createImage = () => new Image(128, 128),
+    map, modeIcons = [],
+    createImage = () => new Image(128, 128),
     setTimer = (callback, delay) => window.setTimeout(callback, delay),
     clearTimer = timer => window.clearTimeout(timer),
     onError = error => console.error(error),
 }) {
-    const urls = {...MODE_ICON_URLS, 'qth-antenna': QTH_ICON_URL};
+    const names = new Set([...modeIcons, FALLBACK_MODE_ICON, QTH_ICON]);
     const pending = new Map();
     let disposed = false;
 
     function register(name) {
-        if (disposed || !urls[name] || map.hasImage(name)) return Promise.resolve();
+        if (disposed || !names.has(name) || map.hasImage(name)) return Promise.resolve();
         if (pending.has(name)) return pending.get(name).promise;
         const image = createImage();
         let resolve;
@@ -25,9 +36,9 @@ export function createMapIcons({
             resolve();
         };
         pending.set(name, {promise, finish});
-        // Let map setup proceed after a second, but still accept a late image
-        // while the map is alive. Disposal detaches these handlers.
-        timer = setTimer(resolve, 1000);
+        // Resolving here only unblocks map setup: the image handlers stay
+        // attached until the image settles or the map is disposed.
+        timer = setTimer(resolve, LOAD_TIMEOUT_MS);
         image.onload = () => {
             try {
                 if (!disposed && !map.hasImage(name)) map.addImage(name, image, {pixelRatio: 2});
@@ -38,12 +49,12 @@ export function createMapIcons({
             }
         };
         image.onerror = error => { onError(error); finish(); };
-        image.src = urls[name];
+        image.src = iconUrl(name);
         return promise;
     }
     return {
         register,
-        registerAll: () => Promise.all(Object.keys(urls).map(register)),
+        registerAll: () => Promise.all([...names].map(register)),
         dispose() {
             disposed = true;
             for (const {finish} of pending.values()) finish();

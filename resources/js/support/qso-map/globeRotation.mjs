@@ -33,13 +33,18 @@ export function createGlobeRotation({
     for (const [target, event, callback] of listeners) {
         target.addEventListener(event, callback, {capture: true, passive: true});
     }
+    const canRotate = timestamp => !hasSelection()
+        && pointers.size === 0
+        && map.getZoom() <= MAX_ZOOM
+        && !map.isMoving()
+        && !page.hidden
+        && !reducedMotion.matches
+        && timestamp - lastInteraction >= IDLE_MS;
     const rotate = timestamp => {
         if (disposed) return;
         const elapsed = lastFrame === null ? 0 : Math.min(timestamp - lastFrame, 100);
         lastFrame = timestamp;
-        if (!hasSelection() && pointers.size === 0 && map.getZoom() <= MAX_ZOOM
-            && !map.isMoving() && !page.hidden && !reducedMotion.matches
-            && timestamp - lastInteraction >= IDLE_MS) {
+        if (canRotate(timestamp)) {
             const center = map.getCenter();
             const longitude = center.lng + DEGREES_PER_SECOND * elapsed / 1000;
             map.jumpTo({center: [((longitude + 180) % 360 + 360) % 360 - 180, center.lat]});

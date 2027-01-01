@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Actions\Logbook\SetLogbookEntryVisibility;
 use App\Models\Callsign;
 use App\Models\LogbookEntry;
+use App\Models\POTAPark;
+use App\Models\POTAParkType;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use PHPUnit\Framework\Attributes\Test;
@@ -18,6 +22,7 @@ class LogbookControllerTest extends TestCase
         parent::setUp();
 
         Cache::forget('logbook:last_imported_at');
+        Cache::forget('logbook:public_contacts');
     }
 
     #[Test]
@@ -41,6 +46,174 @@ class LogbookControllerTest extends TestCase
             'lng' => -65.4321,
             'label' => 'Approx. QTH',
         ]);
+    }
+
+    #[Test]
+    public function radioPageReceivesALegendMatchingTheContactMarkers(): void
+    {
+        $response = $this->get('/radio');
+
+        $response->assertOk();
+        $legend = $response->viewData('legend');
+
+        $this->assertContains(['label' => '20M', 'color' => '#f97316'], $legend['bands']);
+        $this->assertSame(['label' => 'Other', 'color' => '#64748b'], end($legend['bands']));
+        $this->assertSame(['Voice', 'Digital', 'SSTV', 'Other'], array_column($legend['modes'], 'label'));
+
+        foreach ($legend['modes'] as $mode) {
+            $this->assertFileExists(public_path("img/radio-icons/{$mode['icon']}.svg"));
+        }
+    }
+
+    #[Test]
+    public function radioPageSummarisesOnlyPublicMappableContacts(): void
+    {
+        $station = Callsign::create(['name' => 'N0PRIVATE', 'country' => 'United States']);
+        $australia = Callsign::create(['name' => 'VK6FAR', 'country' => 'Australia']);
+        $entries = [
+            ['callee' => Callsign::create(['name' => 'K1OLD', 'country' => 'United States']), 'distance' => 500, 'created_at' => '2022-05-01 10:00:00'],
+            ['callee' => $australia, 'distance' => 11000, 'created_at' => '2023-05-01 10:00:00'],
+            ['callee' => $australia, 'distance' => 10000, 'created_at' => '2024-05-01 10:00:00'],
+            ['callee' => Callsign::create(['name' => 'K1NEW', 'country' => 'United States']), 'distance' => null, 'created_at' => '2025-05-01 10:00:00'],
+            // Would win every category if they were counted.
+            ['callee' => Callsign::create(['name' => 'X1HIDDEN', 'country' => 'Hidden']), 'distance' => 12000, 'created_at' => '2026-05-01 10:00:00', 'hidden_from_public' => true],
+            ['callee' => Callsign::create(['name' => 'X1NOWHERE', 'country' => 'Nowhere']), 'distance' => 12000, 'created_at' => '2021-05-01 10:00:00', 'to_latitude' => null, 'to_longitude' => null],
+        ];
+        foreach ($entries as $entry) {
+            $this->createLogbookEntry(['station' => $station, ...$entry, 'created_at' => Carbon::parse($entry['created_at'])]);
+        }
+
+        $response = $this->get('/radio');
+        $stats = $response->assertOk()->viewData('stats');
+
+        $this->assertSame(4, $stats['total']);
+        $this->assertSame(2, $stats['regions']);
+        $this->assertSame(2022, $stats['first_contact_year']);
+        $this->assertSame(
+            [['SSB', 'VK6FAR', 11000]],
+            array_map(fn (array $c): array => [$c['mode'], $c['to_callsign'], $c['distance']], $stats['farthest_by_mode']),
+        );
+        $this->assertSame('K1NEW', $stats['latest']['to_callsign']);
+        $this->assertSame('2025-05-01 10:00:00', $stats['latest']['qso_date']);
+        $this->assertStringNotContainsString('N0PRIVATE', $response->getContent());
+    }
+
+    #[Test]
+    public function farthestContactsAreListedPerModeWithVoiceFirst(): void
+    {
+        $callee = Callsign::create(['name' => 'K1ABC', 'country' => 'United States']);
+        $station = Callsign::create(['name' => 'N0PRIVATE', 'country' => 'United States']);
+        foreach ([['SSTV', 900], ['FT4', 9000], ['FT8', 11000], ['FT8', 100], ['SSB', 7000], ['SSB', 300], ['CW', null]] as [$mode, $distance]) {
+            $this->createLogbookEntry(compact('callee', 'station', 'mode', 'distance'));
+        }
+
+        $farthest = $this->get('/radio')->assertOk()->viewData('stats')['farthest_by_mode'];
+
+        $this->assertSame(
+            ['SSB' => 7000, 'FT8' => 11000, 'FT4' => 9000, 'SSTV' => 900],
+            array_column($farthest, 'distance', 'mode'),
+        );
+        // FN20 to FN31: roughly north-east.
+        $this->assertSame(65, $farthest[0]['bearing_degrees']);
+        $this->assertSame('ENE', $farthest[0]['bearing_cardinal']);
+    }
+
+    #[Test]
+    public function radioPageBreaksTotalsDownByBandAndTypeOfMode(): void
+    {
+        $station = Callsign::create(['name' => 'N0PRIVATE', 'country' => 'United States']);
+        $us = Callsign::create(['name' => 'K1ABC', 'country' => 'United States']);
+        $au = Callsign::create(['name' => 'VK1ABC', 'country' => 'Australia']);
+        foreach ([[$au, '20M', 'FT8', 11000], [$us, '20M', 'FT4', 500], [$us, '20M', 'SSB', 900], [$us, '40M', 'FT8', 700]] as [$callee, $band, $mode, $distance]) {
+            $this->createLogbookEntry(compact('callee', 'station', 'band', 'mode', 'distance'));
+        }
+
+        $response = $this->get('/radio')->assertOk();
+        $this->assertStringNotContainsString('N0PRIVATE', $response->getContent());
+
+        $totals = [];
+        foreach ($response->viewData('breakdown') as $row) {
+            $totals["{$row['band']} {$row['mode_type']}"] = [$row['total'], $row['regions'], $row['farthest']['distance'], $row['farthest']['to_country']];
+        }
+        $this->assertSame(['All All', 'All Voice', 'All Digital'], array_slice(array_keys($totals), 0, 3));
+        ksort($totals);
+
+        $this->assertSame([
+            '20M All' => [3, 2, 11000, 'Australia'],
+            '20M Digital' => [2, 2, 11000, 'Australia'],
+            '20M Voice' => [1, 1, 900, 'United States'],
+            '40M All' => [1, 1, 700, 'United States'],
+            '40M Digital' => [1, 1, 700, 'United States'],
+            'All All' => [4, 2, 11000, 'Australia'],
+            'All Digital' => [3, 2, 11000, 'Australia'],
+            'All Voice' => [1, 1, 900, 'United States'],
+        ], $totals);
+    }
+
+    #[Test]
+    public function scoreboardCountsStatesParksAndDays(): void
+    {
+        $station = Callsign::create(['name' => 'N0PRIVATE', 'country' => 'United States']);
+        $park = POTAPark::create([
+            'name' => 'Acadia',
+            'reference' => 'US-0001',
+            'park_type_id' => POTAParkType::create(['name' => 'National Park'])->id,
+            'raw_data' => '{}',
+        ]);
+        $contacts = [
+            ['United States', 'ME', '2023-01-01 01:00:00', $park->id],
+            ['United States', 'me', '2023-01-01 23:00:00', $park->id],
+            ['United States', 'PR', '2023-01-01 23:30:00', null],
+            ['Hawaii', null, '2023-01-02 01:00:00', null],
+            ['Italy', 'CO', '2023-01-03 01:00:00', null],
+        ];
+        foreach ($contacts as $index => [$country, $state, $time, $parkId]) {
+            $this->createLogbookEntry([
+                'station' => $station,
+                'callee' => Callsign::create(['name' => "K{$index}ABC", 'country' => $country]),
+                'to_state' => $state,
+                'park_id' => $parkId,
+                'created_at' => Carbon::parse($time),
+            ]);
+        }
+
+        $all = $this->get('/radio')->assertOk()->viewData('breakdown')[0];
+
+        $this->assertSame(
+            ['states' => 2, 'parks' => 1, 'days' => 3, 'best_day' => 3],
+            Arr::only($all, ['states', 'parks', 'days', 'best_day']),
+        );
+    }
+
+    #[Test]
+    public function hidingAContactUpdatesTheTotalsAndTheListsOfBandsAndModes(): void
+    {
+        $callee = Callsign::create(['name' => 'K1ABC', 'country' => 'United States']);
+        $station = Callsign::create(['name' => 'N0PRIVATE', 'country' => 'United States']);
+        $this->createLogbookEntry(compact('callee', 'station') + ['band' => '20M', 'mode' => 'SSB']);
+        $hidden = $this->createLogbookEntry(compact('callee', 'station') + ['band' => '6M', 'mode' => 'FT8']);
+
+        $before = $this->get('/radio')->assertOk();
+        $this->assertSame(2, $before->viewData('stats')['total']);
+        $this->assertSame(2, $before->viewData('breakdown')[0]['total']);
+
+        $hidden->update(['hidden_from_public' => true]);
+
+        $after = $this->get('/radio')->assertOk();
+        $this->assertSame(1, $after->viewData('stats')['total']);
+        $this->assertSame(['All', '20M'], collect($after->viewData('breakdown'))->pluck('band')->unique()->values()->all());
+        $this->getJson('/api/radio/bands')->assertOk()->assertExactJson(['20M']);
+        $this->getJson('/api/radio/modes')->assertOk()->assertExactJson(['SSB']);
+    }
+
+    #[Test]
+    public function radioPageLoadsWithAnEmptyLogbook(): void
+    {
+        $stats = $this->get('/radio')->assertOk()->viewData('stats');
+
+        $this->assertSame(0, $stats['total']);
+        $this->assertSame([], $stats['farthest_by_mode']);
+        $this->assertNull($stats['latest']);
     }
 
     #[Test]
@@ -238,6 +411,35 @@ class LogbookControllerTest extends TestCase
         ], $response->json('meta'));
         $this->assertSame('K1PUBLIC', $response->json('features.0.properties.to_callsign'));
         $this->assertStringNotContainsString('K1HIDDEN', $response->getContent());
+    }
+
+    #[Test]
+    public function wholeLogbookIsCachedButNeverServesAHiddenContact(): void
+    {
+        $older = $this->createLogbookEntry([
+            'callee' => Callsign::create(['name' => 'K1OLDER', 'country' => 'United States']),
+            'created_at' => Carbon::parse('2026-07-18 10:00:00'),
+        ]);
+        $this->createLogbookEntry([
+            'station' => $older->station,
+            'callee' => Callsign::create(['name' => 'K1NEWER', 'country' => 'Canada']),
+            'created_at' => Carbon::parse('2026-07-19 10:00:00'),
+        ]);
+        $callsigns = fn (): array => $this->getJson('/api/radio/qsos')->assertOk()
+            ->json('features.*.properties.to_callsign');
+
+        $this->assertSame(['K1NEWER', 'K1OLDER'], $callsigns());
+        $this->assertSame(['K1NEWER', 'K1OLDER'], $callsigns());
+
+        app(SetLogbookEntryVisibility::class)->hide($older);
+        $this->assertSame(['K1NEWER'], $callsigns());
+
+        app(SetLogbookEntryVisibility::class)->show($older);
+        $response = $this->getJson('/api/radio/qsos');
+        $this->assertSame(2, $response->json('meta.total'));
+        $this->assertEquals([-72, 41], $response->json('features.0.geometry.coordinates'));
+        $this->assertArrayNotHasKey('from_callsign', $response->json('features.0.properties'));
+        $this->assertStringNotContainsString('N0CALL', $response->getContent());
     }
 
     #[Test]

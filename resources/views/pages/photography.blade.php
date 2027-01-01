@@ -9,9 +9,6 @@
         </a>
     </div>
     <div class="pb-5">
-        <photo-gallery
-            api_key="{{config('services.flickr.api_key')}}"
-            user_id="{{config('services.flickr.gallery_uid')}}"
-        />
+        <photo-gallery :photos="@js($photos)"></photo-gallery>
     </div>
 </x-base-page>

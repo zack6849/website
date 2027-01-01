@@ -1,20 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
-import {parse} from '@vue/compiler-sfc';
-import {markRaw, reactive, isProxy} from 'vue';
-import * as presentation from '../../../resources/js/support/qso-map/presentation.mjs';
-import {EMPTY_FEATURE_COLLECTION, selectedPath} from '../../../resources/js/support/qso-map/geometry.mjs';
-import {EMPTY_HIGHLIGHT_FILTER} from '../../../resources/js/support/qso-map/style.mjs';
-import {createMapLifecycle} from '../../../resources/js/support/qso-map/mapLifecycle.mjs';
-import {createGlobeRotation} from '../../../resources/js/support/qso-map/globeRotation.mjs';
-import {createSelection} from '../../../resources/js/support/qso-map/selection.mjs';
+import {reactive} from 'vue';
+import * as contactHelpers from '../../../resources/js/support/qso-map/contacts.mjs';
+import * as filterHelpers from '../../../resources/js/support/qso-map/filters.mjs';
+import {EMPTY_FEATURE_COLLECTION} from '../../../resources/js/support/qso-map/geometry.mjs';
+import {createQsoMap} from '../../../resources/js/support/qso-map/qsoMap.mjs';
 import {createRequests} from '../../../resources/js/support/qso-map/requests.mjs';
+import {CLASSIC_THEME} from '../../../resources/js/support/qso-map/themes.mjs';
 import {Events, FakeMap, deferred, feature, timers} from './fakes.mjs';
-
-const source = await readFile(new URL('../../../resources/js/components/QSOMapComponent.vue', import.meta.url), 'utf8');
-const {descriptor, errors} = parse(source);
-assert.deepEqual(errors, []);
+import {loadComponent} from './sfc.mjs';
 
 class FakePopup {
     setLngLat(coordinates) { this.coordinates = coordinates; return this; }
@@ -23,21 +17,20 @@ class FakePopup {
     remove() { this.removed = true; }
 }
 
-// Evaluate the real Options API script, replacing only browser/vendor imports.
-// This keeps lifecycle/computed/method wiring under test without WebGL or a DOM.
-const dependencies = {
-    ...presentation, markRaw, Map: FakeMap, Popup: FakePopup,
-    setWorkerUrl() {}, maplibreWorkerUrl: '/worker.js',
-    isMapboxURL: url => url.startsWith('mapbox://'),
-    transformMapboxUrl: (url, resourceType, key) => ({url, resourceType, key}),
-    RelativeUTCTime: {format: value => value ? `Imported ${value}` : 'Import status unknown'},
-    EMPTY_FEATURE_COLLECTION, selectedPath, EMPTY_HIGHLIGHT_FILTER,
-    createMapLifecycle, createGlobeRotation, createSelection, createRequests,
-};
-const script = descriptor.script.content.replace(/import\s+[^;]+;/g, '').replace('export default', 'return');
-const options = new Function(...Object.keys(dependencies), script)(...Object.values(dependencies));
+// Run the real component script and map modules, replacing only MapLibre and
+// the network. This keeps the wiring under test without WebGL or a DOM.
+let map;
+let createMapError = null;
+const options = await loadComponent('QSOMapComponent.vue', {
+    ...contactHelpers, ...filterHelpers, EMPTY_FEATURE_COLLECTION, createQsoMap, createRequests,
+    createMap(settings) { if (createMapError) throw createMapError; map = new FakeMap(settings); return map; },
+    createPopup: () => new FakePopup(),
+    CLASSIC_THEME,
+    QSOContactTable: {}, QSOMapFilters: {}, QSOMapLegend: {}, QSOMapStats: {}, QSOPageIntro: {},
+});
+const flush = () => new Promise(resolve => setImmediate(resolve));
 
-function fixture(t, {autoImages = true} = {}) {
+function fixture(t, {autoImages = true, props = {}} = {}) {
     const browser = new Events();
     const clock = timers();
     const frames = new Map();
@@ -76,16 +69,25 @@ function fixture(t, {autoImages = true} = {}) {
         Object.defineProperty(globalThis, key, {value, configurable: true, writable: true});
     }
     const component = reactive({
-        ...options.data(),
+        initialFilters: {}, initialContactId: null, ...props,
+        ...options.data.call({initialFilters: {}, ...props}),
         mapboxKey: 'test-key', config: {lng: -75, lat: 40, zoom: 2.5},
         qth: {lng: -75, lat: 40},
-        $el: markRaw(new Events()), $refs: {mapContainer: {}},
+        legend: {bands: [], modes: ['phone', 'digital', 'sstv', 'other'].map(name => ({icon: `mode-${name}`}))},
+        $refs: {mapContainer: new Events()},
         $nextTick: callback => Promise.resolve().then(callback),
     });
     for (const [key, method] of Object.entries(options.methods)) component[key] = method.bind(component);
     for (const [key, computed] of Object.entries(options.computed)) {
         Object.defineProperty(component, key, {get: () => computed.call(component), configurable: true});
     }
+    // Vue runs the filters watcher when v-model replaces the object.
+    const setFilters = changes => {
+        const previous = component.filters;
+        component.filters = {...previous, ...changes};
+        options.watch.filters.call(component, component.filters, previous);
+    };
+    options.created.call(component);
     options.mounted.call(component);
     t.after(() => {
         try {
@@ -97,54 +99,60 @@ function fixture(t, {autoImages = true} = {}) {
             }
         }
     });
-    return {component, map: component.mapObject, browser, clock, frames, images, requests, scrolls};
+    return {component, map, setFilters, browser, clock, frames, images, requests, scrolls};
 }
 
-test('component coordinates map setup, raw instances, filtering, hover, selection and result updates', async t => {
+test('component coordinates map setup, hover, selection, result updates and teardown', async t => {
     const f = fixture(t);
     const {component, map} = f;
-    assert.equal(isProxy(map), false);
-    assert.equal(isProxy(component.selection), false);
     assert.equal(map.options.container, component.$refs.mapContainer);
-    assert.equal(map.options.zoom, 2.5);
-    assert.deepEqual(map.options.transformRequest('/local', 'Image'), {url: '/local'});
-    assert.equal(map.options.transformRequest('mapbox://style', 'Style').key, 'test-key');
+    assert.equal(map.options.config.zoom, 2.5);
+    assert.equal(map.options.mapboxKey, 'test-key');
     await map.emit('load');
-    assert.equal(component.loaded, true);
+    assert.equal(component.mapStatus, 'ready');
     assert.equal(map.sources.size, 3);
-    assert.equal(map.layers.size, 7);
+    assert.equal(map.layers.size, 9);
     assert.equal(map.images.size, 5);
     assert.equal(f.frames.size, 1);
     assert.deepEqual(f.requests.map(request => request.url), [
-        '/api/radio/bands', '/api/radio/modes', '/api/radio/qsos/band/All/mode/All?limit=200&sort=newest',
+        '/api/radio/qsos/band/All/mode/All?limit=200&sort=newest', '/api/radio/bands', '/api/radio/modes',
     ]);
-    f.requests[0].resolve({status: 200, data: ['', '20M']});
-    f.requests[1].resolve({status: 200, data: [null, 'FT8']});
+    f.requests[1].resolve({status: 200, data: ['', '20M']});
+    f.requests[2].resolve({status: 200, data: [null, 'FT8']});
     const contacts = {type: 'FeatureCollection', features: [feature(1), feature(2, [-70, 30])],
         meta: {total: 10, returned: 2, limit: 200, last_imported_at: 'date'}};
-    f.requests[2].resolve({status: 200, data: contacts});
-    await new Promise(resolve => setImmediate(resolve));
-    assert.deepEqual(component.bandOptions, ['All', '20M']);
-    assert.deepEqual(component.modeOptions, ['All', 'FT8']);
-    assert.equal(component.resultSummary, 'Showing 2 of 10 contacts');
-    assert.equal(component.loadingQsos, false);
-    assert.equal(component.lastImportSummary, 'Imported date');
-    assert.deepEqual(map.getSource('qsos').data.features, contacts.features);
-    component.selectContactFromTable(component.tableContacts[0]);
+    assert.equal(component.loadingContacts, true);
+    f.requests[0].resolve({status: 200, data: contacts});
+    await flush();
+    assert.deepEqual(component.bands, ['20M']);
+    assert.deepEqual(component.modes, ['FT8']);
+    assert.equal(component.resultMeta.total, 10);
+    assert.equal(component.loadingContacts, false);
+    assert.equal(component.resultMeta.last_imported_at, 'date');
+    assert.deepEqual(map.getSource('qsos').data.features.map(({properties}) => properties.id), [1, 2]);
+
+    const [first, second] = component.contacts.features;
+    component.selectFromTable(first);
     await Promise.resolve();
     assert.equal(component.selectedContactId, '1');
-    assert.equal(f.scrolls[0][0], 'qso-map-shell');
+    assert.deepEqual(f.scrolls[0], ['qso-map-shell', {block: 'start', behavior: 'smooth'}]);
     assert.equal(map.getSource('selected-qso-path').data.features.length, 1);
-    component.highlightFeature(component.tableContacts[1]);
-    assert.equal(map.calls.at(-1)[2][2], '2');
-    component.clearHighlight();
-    assert.equal(map.calls.at(-1)[2][2], '1');
+    component.highlightContact(second);
+    const filterOf = layer => map.calls.findLast(call => call[0] === 'setFilter' && call[1] === layer)[2][2][1];
+    assert.deepEqual(filterOf('qso-highlight'), ['2']);
+    // Hovering another contact must not shrink the selected one back to a dot.
+    assert.deepEqual(filterOf('qso-focused-badge'), ['1', '2']);
+    component.highlightContact(null);
+    assert.deepEqual(filterOf('qso-highlight'), ['1']);
+    assert.deepEqual(filterOf('qso-focused-icon'), ['1']);
     f.clock.run(875);
-    f.clock.run(1525);
     assert.equal(map.calls.at(-1)[0], 'popup');
-    map.rendered = [{...feature(2), layer: {id: 'qso-badge'}}, {...feature(1), layer: {id: 'qsos'}}];
+
+    map.rendered = [{...feature(1), layer: {id: 'qsos'}}, {...feature(2), layer: {id: 'qso-badge'}}];
     await map.emit('click', {point: {}, lngLat: {lng: -74}});
     assert.equal(component.selectedContactId, '1');
+    await flush();
+    assert.deepEqual(f.scrolls[1], ['qso-row-1', {block: 'nearest', behavior: 'smooth'}]);
     await map.emit('mousemove', {point: {}});
     assert.equal(map.canvas.style.cursor, 'pointer');
     await map.emit('mouseout');
@@ -154,24 +162,16 @@ test('component coordinates map setup, raw instances, filtering, hover, selectio
     assert.equal(component.selectedContactId, null);
     assert.equal(f.clock.callbacks.size, 0);
     assert.equal(map.getSource('selected-qso-path').data.features.length, 0);
-    component.currentBand = '20M';
-    component.currentMode = 'SSB / PHONE';
-    component.searchTerm = 'K1 A&B';
-    component.currentSort = 'distance_desc';
-    assert.equal(component.apiUrl, '/api/radio/qsos/band/20M/mode/SSB%20%2F%20PHONE?limit=200&search=K1+A%26B&sort=distance_desc');
-    assert.equal(component.currentSortLabel, 'Longest distance (DX)');
-    assert.equal(component.hasActiveFilters, true);
-    component.clearFilters();
-    assert.equal(component.hasActiveFilters, false);
+
     component.qth = {lng: -74, lat: 42};
-    component.selectContactFromTable(feature(1));
+    component.selectFromTable(feature(1));
     assert.equal(map.calls.at(-1)[0], 'flyTo');
     assert.equal(map.calls.at(-1)[1].duration, 650);
     options.beforeUnmount.call(component);
     assert.equal(map.removed, true);
     assert.equal(map.listenerCount(), 0);
     assert.equal(f.frames.size, 0);
-    assert.equal(f.browser.listenerCount() + component.$el.listenerCount(), 0);
+    assert.equal(f.browser.listenerCount() + component.$refs.mapContainer.listenerCount(), 0);
 });
 
 test('unmount during icon initialization prevents setup and every pending AJAX callback', async t => {
@@ -183,8 +183,8 @@ test('unmount during icon initialization prevents setup and every pending AJAX c
     callbacks.forEach(callback => callback());
     f.requests.forEach(request => request.resolve({status: 200, data: ['unexpected']}));
     await loading;
-    await new Promise(resolve => setImmediate(resolve));
-    assert.equal(f.component.loaded, false);
+    await flush();
+    assert.equal(f.component.mapStatus, 'loading');
     assert.deepEqual(f.component.bands, []);
     assert.deepEqual(f.component.modes, []);
     assert.equal(f.map.sources.size, 0);
@@ -197,25 +197,109 @@ test('unmount during icon initialization prevents setup and every pending AJAX c
 test('search debounce invalidates old responses; filtering removes stale selection/hover and popup timers', async t => {
     const f = fixture(t);
     await f.map.emit('load');
-    f.component.selectContact(feature(1), {animate: true});
-    f.component.highlightFeature(feature(1));
-    f.component.searchTerm = 'new';
-    options.watch.searchTerm.call(f.component);
-    assert.equal(f.requests[2].signal.aborted, true);
-    f.requests[2].resolve({status: 200, data: {features: [feature(99)]}});
-    await new Promise(resolve => setImmediate(resolve));
-    assert.equal(f.component.qsoCount, 0);
+    f.component.selectContact(feature(1));
+    f.component.highlightContact(feature(1));
+    f.setFilters({search: 'new'});
+    assert.equal(f.requests[0].signal.aborted, true);
+    f.requests[0].resolve({status: 200, data: {features: [feature(99)]}});
+    await flush();
+    assert.equal(f.component.contacts.features.length, 0);
     // A band/sort change during debounce loads immediately and cancels its timer.
-    options.watch.currentBand.call(f.component);
-    assert.ok(f.requests[3].url.includes('search=new'));
+    f.setFilters({band: '20M'});
+    assert.ok(f.requests[3].url.includes('/band/20M/') && f.requests[3].url.includes('search=new'));
+    // A response without metadata still produces a usable summary.
     f.requests[3].resolve({status: 200, data: {features: [feature(2)]}});
-    await new Promise(resolve => setImmediate(resolve));
+    await flush();
     assert.equal(f.component.selectedContactId, null);
     assert.equal(f.component.hoveredContactId, null);
-    assert.equal(f.component.qsoCount, 1);
+    assert.equal(f.component.contacts.features.length, 1);
     assert.equal(f.component.resultMeta.total, 1);
-    assert.equal(f.component.resultSummary, '1 contacts');
     assert.equal(f.clock.callbacks.size, 0);
+    // Re-emitting identical filters is not a change.
+    f.setFilters({});
     await new Promise(resolve => setTimeout(resolve, 275));
     assert.equal(f.requests.length, 4);
+});
+
+test('a debounced search loads once, and clearing it reloads everything', async t => {
+    const f = fixture(t);
+    await f.map.emit('load');
+    f.setFilters({search: 'K'});
+    f.setFilters({search: 'K1'});
+    assert.equal(f.requests.length, 3);
+    await new Promise(resolve => setTimeout(resolve, 275));
+    assert.equal(f.requests.length, 4);
+    assert.ok(f.requests[3].url.includes('search=K1'));
+    f.setFilters({search: ''});
+    await new Promise(resolve => setTimeout(resolve, 275));
+    assert.equal(f.requests.length, 5);
+    assert.equal(f.requests[4].url, f.requests[0].url);
+});
+
+test('results fetched before the map finishes loading are drawn once it is ready', async t => {
+    const f = fixture(t);
+    f.requests[0].resolve({status: 200, data: {features: [feature(5)]}});
+    await flush();
+    assert.equal(f.component.contacts.features.length, 1);
+    await f.map.emit('load');
+    assert.equal(f.map.getSource('qsos').data.features.length, 1);
+    assert.equal(f.requests.length, 3);
+});
+
+test('a failed contacts request clears old results and can be retried', async t => {
+    t.mock.method(console, 'error', () => {});
+    const f = fixture(t);
+    f.requests[0].resolve({status: 200, data: {features: [feature(1)]}});
+    await flush();
+    f.setFilters({band: '20M'});
+    f.requests[3].reject(new Error('offline'));
+    await flush();
+    assert.equal(f.component.contactsFailed, true);
+    assert.equal(f.component.loadingContacts, false);
+    assert.equal(f.component.contacts.features.length, 0);
+    f.component.loadContacts();
+    f.requests[4].resolve({status: 200, data: {features: [feature(2)]}});
+    await flush();
+    assert.equal(f.component.contactsFailed, false);
+    assert.equal(f.component.contacts.features.length, 1);
+});
+
+test('map errors before setup are reported, but a later load recovers and later errors are ignored', async t => {
+    t.mock.method(console, 'error', () => {});
+    const f = fixture(t);
+    await f.map.emit('error', {error: new Error('style')});
+    assert.equal(f.component.mapStatus, 'failed');
+    await f.map.emit('load');
+    assert.equal(f.component.mapStatus, 'ready');
+    await f.map.emit('error', {error: new Error('tile')});
+    assert.equal(f.component.mapStatus, 'ready');
+});
+
+test('contacts stay usable when the map cannot be created', async t => {
+    t.mock.method(console, 'error', () => {});
+    createMapError = new Error('no WebGL');
+    t.after(() => { createMapError = null; });
+    const {component, requests} = fixture(t);
+    assert.equal(component.mapStatus, 'failed');
+    requests[0].resolve({status: 200, data: {features: [feature(1)]}});
+    await flush();
+    component.selectFromTable(component.contacts.features[0]);
+    assert.equal(component.selectedContactId, '1');
+    component.deselectContact();
+    assert.equal(component.contacts.features.length, 1);
+});
+
+test('filters and the selected contact carry over from the other version of the page', async t => {
+    const f = fixture(t, {props: {initialFilters: {band: '20M'}, initialContactId: '2'}});
+    const request = f.requests.find(({url}) => url.includes('/qsos/'));
+    assert.match(request.url, /band\/20M\//);
+    request.resolve({status: 200, data: {type: 'FeatureCollection', features: [feature(1), feature(2)], meta: {total: 2, limit: 200, last_imported_at: null}}});
+    await flush();
+    assert.equal(f.component.selectedContactId, null, 'waits for the map');
+    await f.map.emit('load');
+    await flush();
+    assert.equal(f.component.selectedContactId, '2');
+    f.component.deselectContact();
+    f.component.showContacts({features: [feature(2)]});
+    assert.equal(f.component.selectedContactId, null, 'only once');
 });

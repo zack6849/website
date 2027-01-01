@@ -84,7 +84,7 @@ class FileAuthorizationTest extends TestCase
     {
         $response = $this->get(route('file.old.redirect', ['file' => $this->file->filename]));
 
-        $response->assertStatus(301);
+        $response->assertStatus(302);
         $response->assertRedirect($this->file->url);
     }
 

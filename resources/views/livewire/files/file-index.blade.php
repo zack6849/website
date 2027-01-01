@@ -61,6 +61,7 @@
                         <th scope="col" class="px-3 py-2 font-semibold">Name</th>
                         <th scope="col" class="px-3 py-2 font-semibold">Uploaded At</th>
                         <th scope="col" class="px-3 py-2 font-semibold">Type</th>
+                        <th scope="col" class="px-3 py-2 text-right font-semibold">Views ({{ \App\Models\FileView::RETENTION_DAYS }} days)</th>
                         <th scope="col" class="px-3 py-2 text-right font-semibold">Actions</th>
                     </tr>
                 </thead>
@@ -86,6 +87,12 @@
                             </td>
                             <td class="whitespace-nowrap px-3 py-3 text-gray-700">{{ $file->mime }}</td>
                             <td class="whitespace-nowrap px-3 py-3 text-right">
+                                <a href="{{ route('file.stats', $file->filename) }}"
+                                   aria-label="{{ $file->views_count }} views of {{ $file->original_filename }}"
+                                   class="text-brand-700 underline hover:text-brand-900"
+                                >{{ number_format($file->views_count) }}</a>
+                            </td>
+                            <td class="whitespace-nowrap px-3 py-3 text-right">
                                 <button type="button"
                                         wire:click="delete({{ $file->id }})"
                                         wire:confirm="Delete {{ $file->original_filename }}? This cannot be undone."
@@ -96,7 +103,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="4" class="px-3 py-6 text-center text-gray-500">
+                            <td colspan="5" class="px-3 py-6 text-center text-gray-500">
                                 No files found.
                             </td>
                         </tr>

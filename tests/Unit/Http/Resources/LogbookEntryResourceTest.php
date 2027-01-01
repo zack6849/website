@@ -36,7 +36,7 @@ class LogbookEntryResourceTest extends TestCase
         $this->assertSame(0.973, $resource['recency_score']);
         $this->assertSame('#f97316', $resource['band_color']);
         $this->assertSame('mode-phone', $resource['mode_icon']);
-        $this->assertSame('Phone', $resource['mode_label']);
+        $this->assertSame('Voice', $resource['mode_label']);
         $this->assertSame(100, $resource['distance']);
         $this->assertFalse($resource['distance_estimated']);
         $this->assertSame('United States', $resource['to_country']);
@@ -70,7 +70,7 @@ class LogbookEntryResourceTest extends TestCase
         $this->assertSame(0.986, $resource['recency_score']);
         $this->assertSame('POTA', $resource['category']);
         $this->assertSame('mode-phone', $resource['mode_icon']);
-        $this->assertSame('Phone', $resource['mode_label']);
+        $this->assertSame('Voice', $resource['mode_label']);
         $this->assertArrayNotHasKey('icon', $resource);
         $this->assertArrayNotHasKey('icon_size', $resource);
     }
@@ -99,7 +99,7 @@ class LogbookEntryResourceTest extends TestCase
     public static function visualPropertyProvider(): array
     {
         return [
-            'ssb phone on 20m' => ['20M', 'SSB', '#f97316', 'mode-phone', 'Phone'],
+            'ssb phone on 20m' => ['20M', 'SSB', '#f97316', 'mode-phone', 'Voice'],
             'ft8 digital on 40m' => ['40M', 'FT8', '#0ea5e9', 'mode-digital', 'Digital'],
             'cw on 15m falls back to the other bucket' => ['15M', 'CW', '#22c55e', 'mode-other', 'Other'],
             'sstv on 20m' => ['20M', 'SSTV', '#f97316', 'mode-sstv', 'SSTV'],
@@ -122,6 +122,21 @@ class LogbookEntryResourceTest extends TestCase
         $this->assertSame('AK', $resource['to_state']);
         $this->assertSame('Anchorage', $resource['to_county']);
         $this->assertSame('Anchorage, AK', $resource['display_location']);
+    }
+
+    #[Test]
+    public function withholdsCitiesThatHoldAPostalAddress(): void
+    {
+        foreach (['po box 1 Sometown', '12345 Sometown', '1 Main St', 'Sometown (0)1 - 234'] as $address) {
+            $resource = (new LogbookEntryResource($this->logbookEntry(['to_city' => $address])))->toArray(new Request());
+
+            $this->assertNull($resource['to_city'], $address);
+            $this->assertSame('United States', $resource['display_location'], $address);
+            $this->assertStringNotContainsString($address, (string) json_encode($resource));
+        }
+
+        $withState = $this->logbookEntry(['to_city' => '1 Main St', 'to_state' => 'AK']);
+        $this->assertSame('AK, United States', (new LogbookEntryResource($withState))->toArray(new Request())['display_location']);
     }
 
     #[Test]

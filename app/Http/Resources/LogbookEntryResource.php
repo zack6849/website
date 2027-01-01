@@ -2,6 +2,8 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\LogbookBand;
+use App\Enums\LogbookModeGroup;
 use App\Models\LogbookEntry;
 use App\Models\POTAPark;
 use App\Services\Logbook\LogbookGeographyService;
@@ -35,8 +37,10 @@ class LogbookEntryResource extends JsonResource
     {
         $qsoTimestamp = $this->qsoTimestamp();
         $ageDays = $this->scoring->ageDays($qsoTimestamp);
+        $band = LogbookBand::fromBand($this->stringAttribute('band'));
+        $modeGroup = LogbookModeGroup::fromMode($this->stringAttribute('mode'));
         $park = $this->park();
-        $toCity = $this->stringAttribute('to_city');
+        $toCity = $this->publicCity();
         $toState = $this->stringAttribute('to_state');
         $toCounty = $this->stringAttribute('to_county');
         $toCountry = $this->stringValue($this->callee->country);
@@ -63,9 +67,9 @@ class LogbookEntryResource extends JsonResource
             'qso_date' => $qsoTimestamp?->format('Y-m-d H:i:s'),
             'age_days' => $ageDays,
             'recency_score' => $this->scoring->recencyScore($ageDays),
-            'band_color' => $this->bandColor(),
-            'mode_icon' => $this->modeIcon(),
-            'mode_label' => $this->modeLabel(),
+            'band_color' => $band->color(),
+            'mode_icon' => $modeGroup->icon(),
+            'mode_label' => $modeGroup->label(),
         ]);
 
         $coordinates = $this->extractCoordinates();
@@ -106,59 +110,6 @@ class LogbookEntryResource extends JsonResource
         );
 
         return $value;
-    }
-
-    private function bandColor(): string
-    {
-        return match (strtoupper(trim((string) $this->resource->getAttribute('band')))) {
-            '160M' => '#1d4ed8',
-            '80M' => '#2563eb',
-            '40M' => '#0ea5e9',
-            '30M' => '#f59e0b',
-            '20M' => '#f97316',
-            '17M' => '#16a34a',
-            '15M' => '#22c55e',
-            '12M' => '#e11d48',
-            '10M' => '#ef4444',
-            default => '#64748b',
-        };
-    }
-
-    private function modeIcon(): string
-    {
-        return $this->modeVisualProperty('icon');
-    }
-
-    private function modeLabel(): string
-    {
-        return $this->modeVisualProperty('label');
-    }
-
-    private function modeVisualProperty(string $property): string
-    {
-        $mode = strtoupper(trim((string) $this->resource->getAttribute('mode')));
-        $visual = match (true) {
-            in_array($mode, ['SSB', 'USB', 'LSB', 'FM', 'AM'], true) => [
-                'icon' => 'mode-phone',
-                'label' => 'Phone',
-            ],
-            in_array($mode, ['FT8', 'FT4', 'JS8', 'VARA', 'RTTY'], true)
-                || str_starts_with($mode, 'PSK')
-                || str_starts_with($mode, 'MFSK') => [
-                    'icon' => 'mode-digital',
-                    'label' => 'Digital',
-                ],
-            $mode === 'SSTV' => [
-                'icon' => 'mode-sstv',
-                'label' => 'SSTV',
-            ],
-            default => [
-                'icon' => 'mode-other',
-                'label' => 'Other',
-            ],
-        };
-
-        return $visual[$property];
     }
 
     private function extractCoordinates(): ?array
@@ -230,6 +181,17 @@ class LogbookEntryResource extends JsonResource
         } catch (Throwable) {
             return null;
         }
+    }
+
+    /**
+     * Some operators put a street, PO box, postcode or phone number in QRZ's
+     * city field. Town names have no digits, so anything with one is withheld.
+     */
+    private function publicCity(): ?string
+    {
+        $city = $this->stringAttribute('to_city');
+
+        return $city !== null && preg_match('/\d/', $city) === 1 ? null : $city;
     }
 
     private function displayLocation(

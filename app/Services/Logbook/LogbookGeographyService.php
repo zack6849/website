@@ -7,6 +7,7 @@ namespace App\Services\Logbook;
 class LogbookGeographyService
 {
     private const float EARTH_RADIUS_MILES = 3958.8;
+    private const float KILOMETERS_PER_MILE = 1.609344;
     private const array CARDINAL_DIRECTIONS = [
         'N',
         'NNE',
@@ -54,6 +55,11 @@ class LogbookGeographyService
         $index = (int) floor((($bearing % 360) + 11.25) / 22.5) % count(self::CARDINAL_DIRECTIONS);
 
         return self::CARDINAL_DIRECTIONS[$index];
+    }
+
+    public function kilometersToMiles(float $kilometers): float
+    {
+        return $kilometers / self::KILOMETERS_PER_MILE;
     }
 
     public function haversineMiles(

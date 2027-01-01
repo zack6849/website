@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 
+use App\Models\FileView;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Schedule;
 
@@ -20,3 +21,5 @@ Artisan::command('inspire', function () {
 })->describe('Display an inspiring quote');
 
 Schedule::command('logbook:import')->daily();
+Schedule::command('photos:import')->hourly();
+Schedule::command('model:prune', ['--model' => FileView::class])->daily();
